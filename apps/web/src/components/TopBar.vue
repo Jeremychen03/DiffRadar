@@ -11,6 +11,7 @@ import {
   Loader2,
   Moon,
   Radio,
+  RefreshCw,
   Search,
   Share2,
   Sparkles,
@@ -104,6 +105,21 @@ onUnmounted(() => {
         <Radio v-if="store.isWatching.value" class="h-3 w-3 animate-pulse" aria-hidden="true" />
         {{ store.t('localMode') }}
       </span>
+      <button
+        v-if="store.isLocalMode.value"
+        type="button"
+        :disabled="store.isRefreshingLocal.value"
+        :title="store.t('refreshLocal')"
+        :aria-label="store.t('refreshLocal')"
+        class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] disabled:opacity-50"
+        @click="store.refreshLocalCli"
+      >
+        <RefreshCw
+          class="h-3.5 w-3.5"
+          :class="store.isRefreshingLocal.value ? 'animate-spin' : ''"
+          aria-hidden="true"
+        />
+      </button>
     </div>
 
     <!-- Center: Clean PR Input + Always-Reachable Demos & Import -->

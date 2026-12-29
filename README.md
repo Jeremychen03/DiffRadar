@@ -122,8 +122,11 @@ Open `http://localhost:5173` — ships with **3 interactive showcase PRs** out o
 | Key | Action |
 | :---: | :--- |
 | `j` / `k` | Next / previous file |
+| `v` | Mark file viewed & advance to next unviewed |
+| `Ctrl+K` / `⌘K` | Open Command Palette (files, actions & demos) |
 | `g` | Toggle Impact Graph focus |
 | `e` | Open Export for Agent drawer |
+| `?` | Open 7-step Interactive Guide |
 | `Esc` | Close active drawer / modal |
 
 ---
@@ -134,7 +137,7 @@ DiffRadar is structured as a clean, beginner-friendly **npm workspaces TypeScrip
 
 ```text
 DiffRadar/
-├── packages/core   # @diffradar/core — Zero-dependency diff parser, 12 risk rules, graph builder, prompt compiler & GitHub PR fetcher
+├── packages/core   # @diffradar/core — Zero-dependency diff parser, 24 risk rules, graph builder, prompt compiler & GitHub PR fetcher
 ├── apps/web        # @diffradar/web  — Vue 3 + TypeScript + Vite + Tailwind CSS v4 + Shiki (fine-grained JS engine, zero WASM)
 └── packages/cli    # diffradar       — Zero-dependency Node CLI (`--staged`, `--base`, `--watch` SSE live reload, `--ci` gate)
 ```

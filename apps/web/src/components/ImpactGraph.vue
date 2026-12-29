@@ -1,12 +1,24 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
-import { Maximize2, ZoomIn, ZoomOut } from 'lucide-vue-next'
+import { computed, ref, watch } from 'vue'
+import { Filter, Maximize2, ZoomIn, ZoomOut } from 'lucide-vue-next'
 import type { GraphNode, Severity } from '@diffradar/core'
 import { useRadarStore } from '../composables/useRadarStore'
 
 const store = useRadarStore()
 const hoveredNodeId = ref<string | null>(null)
 const zoom = ref(1)
+const focusOnly = ref(false)
+
+// Automatically enable smart noise reduction for large PRs (>10 files) that have isolated safe files
+watch(
+  () => store.report.value.graph.nodes,
+  (nodes) => {
+    const hasRelevant = nodes.some((n) => n.inDegree > 0 || n.outDegree > 0 || n.riskScore > 0)
+    const hasIsolatedSafe = nodes.some((n) => n.inDegree === 0 && n.outDegree === 0 && n.riskScore === 0)
+    focusOnly.value = nodes.length > 10 && hasRelevant && hasIsolatedSafe
+  },
+  { immediate: true },
+)
 
 const NODE_W = 196
 const NODE_H = 62
@@ -16,18 +28,39 @@ interface PositionedNode extends GraphNode {
   y: number
 }
 
+const visibleNodes = computed(() => {
+  const all = store.report.value.graph.nodes
+  if (!focusOnly.value) return all
+  const filtered = all.filter(
+    (n) => n.inDegree > 0 || n.outDegree > 0 || n.riskScore > 0 || n.path === store.selectedFilePath.value,
+  )
+  return filtered.length > 0 ? filtered : all
+})
+
+const visibleNodeIds = computed(() => new Set(visibleNodes.value.map((n) => n.id)))
+
+const visibleEdges = computed(() =>
+  store.report.value.graph.edges.filter(
+    (e) => visibleNodeIds.value.has(e.source) && visibleNodeIds.value.has(e.target),
+  ),
+)
+
 const layout = computed(() => {
-  const nodes = store.report.value.graph.nodes
-  const edges = store.report.value.graph.edges
+  const nodes = visibleNodes.value
+  const edges = visibleEdges.value
   if (nodes.length === 0) {
-    return { positioned: [] as PositionedNode[], width: 760, height: 260 }
+    return { positioned: [] as PositionedNode[], width: 760, height: 260, edges }
   }
 
   const columns: GraphNode[][] = [[], [], []]
   for (const node of nodes) {
     if (node.category === 'test' || (node.category === 'ui' && node.outDegree >= node.inDegree)) {
       columns[0]!.push(node)
-    } else if (node.category === 'config' || node.category === 'docs' || (node.inDegree > 0 && node.outDegree === 0)) {
+    } else if (
+      node.category === 'config' ||
+      node.category === 'docs' ||
+      (node.inDegree > 0 && node.outDegree === 0)
+    ) {
       columns[2]!.push(node)
     } else {
       columns[1]!.push(node)
@@ -67,10 +100,17 @@ const nodeById = computed(() => {
   return map
 })
 
+const hoveredNode = computed(() => (hoveredNodeId.value ? nodeById.value.get(hoveredNodeId.value) ?? null : null))
+
+const hoveredFindings = computed(() => {
+  if (!hoveredNode.value) return []
+  return store.report.value.findings.filter((f) => f.filePath === hoveredNode.value!.path).slice(0, 2)
+})
+
 const connectedSet = computed(() => {
   if (!hoveredNodeId.value) return null
   const set = new Set<string>([hoveredNodeId.value])
-  for (const edge of store.report.value.graph.edges) {
+  for (const edge of visibleEdges.value) {
     if (edge.source === hoveredNodeId.value) set.add(edge.target)
     if (edge.target === hoveredNodeId.value) set.add(edge.source)
   }
@@ -134,11 +174,11 @@ function handleZoom(delta: number) {
   <div class="relative flex h-full w-full flex-col overflow-hidden bg-[var(--bg-canvas)]">
     <!-- Toolbar -->
     <div
-      class="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-2"
+      class="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-2"
     >
-      <div class="flex flex-wrap items-center gap-4 text-[12.5px] text-[var(--text-muted)]">
+      <div class="flex flex-wrap items-center gap-3 text-[12.5px] text-[var(--text-muted)]">
         <span class="font-semibold text-[var(--text-primary)]">
-          {{ store.t('viewGraph') }} ({{ store.report.value.graph.nodes.length }} / {{ store.report.value.graph.edges.length }})
+          {{ store.t('viewGraph') }} ({{ visibleNodes.length }}/{{ store.report.value.graph.nodes.length }} · {{ visibleEdges.length }})
         </span>
         <span class="hidden items-center gap-1.5 sm:inline-flex">
           <span class="h-0.5 w-5" style="background-color: var(--sev-medium-dot)" />
@@ -153,13 +193,28 @@ function handleZoom(delta: number) {
       <div class="flex items-center gap-1.5">
         <button
           type="button"
+          :aria-pressed="focusOnly"
+          class="flex h-7 cursor-pointer items-center gap-1 rounded-md border px-2 text-[11.5px] font-medium transition-colors"
+          :class="
+            focusOnly
+              ? 'accent-pill font-semibold'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+          "
+          @click="focusOnly = !focusOnly"
+        >
+          <Filter class="h-3 w-3" aria-hidden="true" />
+          <span>{{ focusOnly ? store.t('graphFocusOnly') : store.t('graphShowAll') }}</span>
+        </button>
+
+        <button
+          type="button"
           class="flex h-7 w-7 cursor-pointer items-center justify-center rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
           aria-label="Zoom out"
           @click="handleZoom(-0.15)"
         >
-          <ZoomOut class="h-3.5 w-3.5" />
+          <ZoomOut class="h-3.5 w-3.5" aria-hidden="true" />
         </button>
-        <span class="w-11 text-center font-mono text-[11.5px] font-medium text-[var(--text-secondary)]">
+        <span class="w-10 text-center font-mono text-[11.5px] font-medium text-[var(--text-secondary)]">
           {{ Math.round(zoom * 100) }}%
         </span>
         <button
@@ -168,7 +223,7 @@ function handleZoom(delta: number) {
           aria-label="Zoom in"
           @click="handleZoom(0.15)"
         >
-          <ZoomIn class="h-3.5 w-3.5" />
+          <ZoomIn class="h-3.5 w-3.5" aria-hidden="true" />
         </button>
         <button
           type="button"
@@ -176,7 +231,7 @@ function handleZoom(delta: number) {
           aria-label="Reset zoom"
           @click="zoom = 1"
         >
-          <Maximize2 class="h-3.5 w-3.5" />
+          <Maximize2 class="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       </div>
     </div>
@@ -186,12 +241,38 @@ function handleZoom(delta: number) {
       class="relative flex flex-1 items-center justify-center overflow-auto p-5"
       style="background-image: radial-gradient(var(--border-subtle) 1px, transparent 1px); background-size: 20px 20px;"
     >
+      <!-- Floating Node Inspector Tooltip on Hover / Keyboard Focus -->
+      <div
+        v-if="hoveredNode"
+        class="pointer-events-none absolute top-3 right-3 z-20 w-72 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)]/95 p-3 shadow-xl backdrop-blur-xs"
+      >
+        <div class="truncate font-mono text-[12px] font-semibold text-[var(--text-primary)]">
+          {{ hoveredNode.path }}
+        </div>
+        <div class="mt-1 flex items-center gap-3 font-mono text-[11px] text-[var(--text-muted)]">
+          <span>{{ store.t('graphUpstream') }}: {{ hoveredNode.inDegree }}</span>
+          <span>{{ store.t('graphDownstream') }}: {{ hoveredNode.outDegree }}</span>
+          <span style="color: var(--diff-add-text)">+{{ hoveredNode.additions }}</span>
+          <span style="color: var(--diff-del-text)">-{{ hoveredNode.deletions }}</span>
+        </div>
+        <ul v-if="hoveredFindings.length > 0" class="mt-2 space-y-1 border-t border-[var(--border-subtle)] pt-2">
+          <li
+            v-for="f in hoveredFindings"
+            :key="f.id"
+            class="truncate text-[11.5px] font-medium text-[var(--text-secondary)]"
+          >
+            <span class="font-mono text-[10px] font-bold uppercase">[{{ f.severity }}]</span>
+            {{ store.locale.value === 'zh' ? f.titleZh : f.title }}
+          </li>
+        </ul>
+      </div>
+
       <svg
         :width="layout.width * zoom"
         :height="layout.height * zoom"
         :viewBox="`0 0 ${layout.width} ${layout.height}`"
         role="img"
-        :aria-label="`Dependency impact graph with ${store.report.value.graph.nodes.length} files and ${store.report.value.graph.edges.length} links`"
+        :aria-label="`Dependency impact graph with ${visibleNodes.length} files and ${visibleEdges.length} links`"
         class="max-w-full select-none"
       >
         <defs>
@@ -209,7 +290,7 @@ function handleZoom(delta: number) {
         <!-- Dependency Edges -->
         <g>
           <path
-            v-for="edge in store.report.value.graph.edges"
+            v-for="edge in visibleEdges"
             :key="edge.id"
             :d="edgePath(edge.source, edge.target)"
             fill="none"

@@ -3,6 +3,9 @@ import { computed, nextTick, ref, watch } from 'vue'
 import {
   AlertTriangle,
   Check,
+  CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Columns2,
   MessageSquarePlus,
   Plus,
@@ -18,9 +21,17 @@ const store = useRadarStore()
 const scrollContainer = ref<HTMLElement | null>(null)
 
 const highlightedMap = ref<Record<string, string>>({})
+const expandedFindingIds = ref<Set<string>>(new Set())
 const composerTarget = ref<{ filePath: string; line: number; key: string } | null>(null)
 const composerTag = ref<CommentTag>('fix-bug')
 const composerBody = ref('')
+
+function toggleFindingDetails(findingId: string) {
+  const next = new Set(expandedFindingIds.value)
+  if (next.has(findingId)) next.delete(findingId)
+  else next.add(findingId)
+  expandedFindingIds.value = next
+}
 
 const file = computed(() => store.selectedFile.value)
 
@@ -236,7 +247,23 @@ function severityClass(sev: Severity): string {
         </span>
       </div>
 
-      <div class="flex shrink-0 items-center">
+      <div class="flex shrink-0 items-center gap-2">
+        <button
+          type="button"
+          :aria-pressed="store.isFileViewed(file.path)"
+          class="flex cursor-pointer items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12px] font-medium transition-colors"
+          :class="
+            store.isFileViewed(file.path)
+              ? 'accent-pill font-semibold'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]'
+          "
+          :title="`${store.t('markViewed')} (v)`"
+          @click="store.toggleFileViewed(file.path, false)"
+        >
+          <CheckCircle2 class="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{{ store.isFileViewed(file.path) ? store.t('viewed') : store.t('markViewed') }}</span>
+        </button>
+
         <div class="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
           <button
             type="button"
@@ -275,42 +302,53 @@ function severityClass(sev: Severity): string {
       </div>
 
       <template v-else>
-        <!-- File-level Risk Banners -->
+        <!-- File-level Risk Strips (compact single-line by default, click to expand) -->
         <div
           v-if="fileLevelFindings.length > 0"
-          class="space-y-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5"
+          class="space-y-1.5 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-2.5"
         >
           <div
             v-for="finding in fileLevelFindings"
             :key="finding.id"
-            class="flex flex-wrap items-start justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-[13px]"
+            class="rounded-lg border px-3 py-1.5 text-[12.5px]"
             :class="severityClass(finding.severity)"
           >
-            <div class="min-w-0 flex-1">
-              <div class="flex items-center gap-2 font-semibold">
-                <ShieldAlert v-if="finding.severity === 'critical'" class="h-4 w-4 shrink-0" />
-                <AlertTriangle v-else class="h-4 w-4 shrink-0" />
-                <span class="font-mono text-[11px] font-bold uppercase">[{{ finding.severity }}]</span>
-                <span>{{ store.locale.value === 'zh' ? finding.titleZh : finding.title }}</span>
-              </div>
-              <p class="mt-1 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
-                {{ store.locale.value === 'zh' ? finding.suggestionZh : finding.suggestion }}
-              </p>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <button
+                type="button"
+                class="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left font-semibold"
+                :aria-expanded="expandedFindingIds.has(finding.id)"
+                @click="toggleFindingDetails(finding.id)"
+              >
+                <ChevronDown v-if="expandedFindingIds.has(finding.id)" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <ChevronRight v-else class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <ShieldAlert v-if="finding.severity === 'critical'" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <AlertTriangle v-else class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                <span class="font-mono text-[10.5px] font-bold uppercase">[{{ finding.severity }}]</span>
+                <span class="truncate">{{ store.locale.value === 'zh' ? finding.titleZh : finding.title }}</span>
+              </button>
+
+              <button
+                type="button"
+                class="flex shrink-0 cursor-pointer items-center gap-1 rounded border border-current/35 bg-[var(--bg-surface)]/80 px-2 py-0.5 text-[11.5px] font-semibold hover:bg-[var(--bg-surface)]"
+                @click="store.toggleFindingSelection(finding.id)"
+              >
+                <Check v-if="store.selectedFindingIds.value.has(finding.id)" class="h-3 w-3" aria-hidden="true" />
+                <span>
+                  {{
+                    store.selectedFindingIds.value.has(finding.id)
+                      ? store.t('addToPrompt')
+                      : store.t('excludedFromPrompt')
+                  }}
+                </span>
+              </button>
             </div>
-            <button
-              type="button"
-              class="flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-current/35 bg-[var(--bg-surface)]/70 px-2.5 py-1 text-[12px] font-semibold hover:bg-[var(--bg-surface)]"
-              @click="store.toggleFindingSelection(finding.id)"
+            <p
+              v-if="expandedFindingIds.has(finding.id)"
+              class="mt-1.5 border-t border-current/15 pt-1.5 text-[12px] leading-relaxed text-[var(--text-secondary)]"
             >
-              <Check v-if="store.selectedFindingIds.value.has(finding.id)" class="h-3.5 w-3.5" />
-              <span>
-                {{
-                  store.selectedFindingIds.value.has(finding.id)
-                    ? store.t('addToPrompt')
-                    : store.t('excludedFromPrompt')
-                }}
-              </span>
-            </button>
+              {{ store.locale.value === 'zh' ? finding.suggestionZh : finding.suggestion }}
+            </p>
           </div>
         </div>
 
@@ -404,65 +442,77 @@ function severityClass(sev: Severity): string {
                   />
                 </div>
 
-                <!-- Inline Risk Radar Alerts attached to this exact newLine -->
+                <!-- Compact Inline Risk Strips (1-line by default so code reading stays uninterrupted) -->
                 <div
                   v-if="line.type === 'add' && line.newLine && findingsByNewLine.get(line.newLine)?.length"
-                  class="space-y-2 border-y border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-12 py-3 font-sans"
+                  class="space-y-1.5 border-y border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-11 py-1.5 font-sans"
                 >
                   <div
                     v-for="finding in findingsByNewLine.get(line.newLine)"
                     :key="finding.id"
-                    class="flex flex-wrap items-start justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-[13px]"
+                    class="rounded-lg border px-3 py-1.5 text-[12.5px]"
                     :class="severityClass(finding.severity)"
                   >
-                    <div class="min-w-0 flex-1">
-                      <div class="flex items-center gap-2 font-semibold">
-                        <ShieldAlert v-if="finding.severity === 'critical'" class="h-4 w-4 shrink-0" />
-                        <AlertTriangle v-else class="h-4 w-4 shrink-0" />
-                        <span class="font-mono text-[11px] font-bold uppercase">[{{ finding.severity }}]</span>
-                        <span>{{ store.locale.value === 'zh' ? finding.titleZh : finding.title }}</span>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        class="flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 text-left font-semibold"
+                        :aria-expanded="expandedFindingIds.has(finding.id)"
+                        @click="toggleFindingDetails(finding.id)"
+                      >
+                        <ChevronDown v-if="expandedFindingIds.has(finding.id)" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <ChevronRight v-else class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <ShieldAlert v-if="finding.severity === 'critical'" class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <AlertTriangle v-else class="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span class="font-mono text-[10.5px] font-bold uppercase">[{{ finding.severity }}]</span>
+                        <span class="truncate">{{ store.locale.value === 'zh' ? finding.titleZh : finding.title }}</span>
+                      </button>
+
+                      <div class="flex shrink-0 items-center gap-1.5">
+                        <button
+                          type="button"
+                          class="flex cursor-pointer items-center gap-1 rounded border border-current/35 bg-[var(--bg-surface)]/80 px-2 py-0.5 text-[11.5px] font-semibold hover:bg-[var(--bg-surface)]"
+                          @click="store.toggleFindingSelection(finding.id)"
+                        >
+                          <Check v-if="store.selectedFindingIds.value.has(finding.id)" class="h-3 w-3" aria-hidden="true" />
+                          <span>
+                            {{
+                              store.selectedFindingIds.value.has(finding.id)
+                                ? store.t('addToPrompt')
+                                : store.t('excludedFromPrompt')
+                            }}
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          class="flex cursor-pointer items-center gap-1 rounded border border-current/35 bg-[var(--bg-surface)]/80 px-2 py-0.5 text-[11.5px] font-semibold hover:bg-[var(--bg-surface)]"
+                          @click="
+                            openComposer(
+                              line.newLine,
+                              `${hIdx}:${lIdx}`,
+                              store.locale.value === 'zh' ? finding.suggestionZh : finding.suggestion,
+                              finding.domain === 'security' || finding.domain === 'supply-chain'
+                                ? 'security'
+                                : finding.ruleId === 'type-safety-bypass'
+                                  ? 'fix-type'
+                                  : finding.domain === 'testing'
+                                    ? 'add-test'
+                                    : 'fix-bug',
+                            )
+                          "
+                        >
+                          <MessageSquarePlus class="h-3 w-3" aria-hidden="true" />
+                          <span>{{ store.t('addComment') }}</span>
+                        </button>
                       </div>
-                      <p class="mt-1 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
-                        {{ store.locale.value === 'zh' ? finding.suggestionZh : finding.suggestion }}
-                      </p>
                     </div>
-                    <div class="flex shrink-0 items-center gap-2">
-                      <button
-                        type="button"
-                        class="flex cursor-pointer items-center gap-1 rounded-md border border-current/35 bg-[var(--bg-surface)]/80 px-2.5 py-1 text-[12px] font-semibold hover:bg-[var(--bg-surface)]"
-                        @click="store.toggleFindingSelection(finding.id)"
-                      >
-                        <Check v-if="store.selectedFindingIds.value.has(finding.id)" class="h-3.5 w-3.5" />
-                        <span>
-                          {{
-                            store.selectedFindingIds.value.has(finding.id)
-                              ? store.t('addToPrompt')
-                              : store.t('excludedFromPrompt')
-                          }}
-                        </span>
-                      </button>
-                      <button
-                        type="button"
-                        class="flex cursor-pointer items-center gap-1 rounded-md border border-current/35 bg-[var(--bg-surface)]/80 px-2.5 py-1 text-[12px] font-semibold hover:bg-[var(--bg-surface)]"
-                        @click="
-                          openComposer(
-                            line.newLine,
-                            `${hIdx}:${lIdx}`,
-                            store.locale.value === 'zh' ? finding.suggestionZh : finding.suggestion,
-                            finding.domain === 'security' || finding.domain === 'supply-chain'
-                              ? 'security'
-                              : finding.ruleId === 'type-safety-bypass'
-                                ? 'fix-type'
-                                : finding.domain === 'testing'
-                                  ? 'add-test'
-                                  : 'fix-bug',
-                          )
-                        "
-                      >
-                        <MessageSquarePlus class="h-3.5 w-3.5" />
-                        <span>{{ store.t('addComment') }}</span>
-                      </button>
-                    </div>
+
+                    <p
+                      v-if="expandedFindingIds.has(finding.id)"
+                      class="mt-1.5 border-t border-current/15 pt-1.5 text-[12px] leading-relaxed text-[var(--text-secondary)]"
+                    >
+                      {{ store.locale.value === 'zh' ? finding.suggestionZh : finding.suggestion }}
+                    </p>
                   </div>
                 </div>
 

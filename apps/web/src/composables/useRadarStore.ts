@@ -10,6 +10,7 @@ import {
   type PromptTarget,
   type RadarReport,
   type ReviewComment,
+  type RiskDomain,
   type Severity,
 } from '@diffradar/core'
 import { translate, type Locale, type MessageKey } from '../i18n'
@@ -17,9 +18,15 @@ import { translate, type Locale, type MessageKey } from '../i18n'
 export type MainViewMode = 'diff' | 'graph' | 'split'
 export type DiffLayoutMode = 'unified' | 'split'
 
+interface PersistedDraft {
+  comments: ReviewComment[]
+  viewedPaths: string[]
+  selectedFindingIds: string[]
+}
+
 /**
  * Centralized reactive Vue 3 store (singleton composable).
- * Clean, transparent state flow without heavy state-management boilerplate.
+ * Persists inline review notes, viewed-file progress, and finding selections per PR/repo.
  */
 const locale = ref<Locale>(
   typeof navigator !== 'undefined' && navigator.language.toLowerCase().startsWith('zh') ? 'zh' : 'en',
@@ -31,6 +38,7 @@ const report = ref<RadarReport>(analyzeDiff(initialPreset.rawDiff, initialPreset
 const activeSampleId = ref<string | null>(initialPreset.id)
 const isLocalMode = ref(false)
 const isWatching = ref(false)
+const isRefreshingLocal = ref(false)
 
 const selectedFilePath = ref<string | null>(report.value.files[0]?.path ?? null)
 const highlightLine = ref<number | null>(null)
@@ -41,8 +49,10 @@ const isRightPanelOpen = ref<boolean>(true)
 const searchQuery = ref('')
 const activeCategory = ref<FileCategory | 'all'>('all')
 const activeSeverityFilter = ref<Severity | 'all'>('all')
+const activeDomainFilter = ref<RiskDomain | 'all'>('all')
 
 const comments = ref<ReviewComment[]>([])
+const viewedFilePaths = ref<Set<string>>(new Set())
 const selectedFindingIds = ref<Set<string>>(
   new Set(report.value.findings.filter((f) => f.severity !== 'low').map((f) => f.id)),
 )
@@ -50,12 +60,54 @@ const selectedFindingIds = ref<Set<string>>(
 const isPromptDrawerOpen = ref(false)
 const isImportModalOpen = ref(false)
 const isGuideOpen = ref(false)
+const isCommandPaletteOpen = ref(false)
 const promptTarget = ref<PromptTarget>('universal')
 const includeFindingsInPrompt = ref(true)
 const includeCommentsInPrompt = ref(true)
 
 const isLoadingPr = ref(false)
 const loadError = ref<string | null>(null)
+
+function getDraftStorageKey(r: RadarReport, sampleId: string | null): string {
+  if (sampleId) return `diffradar:draft:sample:${sampleId}`
+  if (r.meta.repo && r.meta.prNumber) return `diffradar:draft:pr:${r.meta.repo}#${r.meta.prNumber}`
+  if (r.meta.url) return `diffradar:draft:url:${r.meta.url}`
+  if (r.meta.source === 'local-git' && r.meta.repo) {
+    return `diffradar:draft:local:${r.meta.repo}:${r.meta.headRef ?? 'HEAD'}`
+  }
+  return `diffradar:draft:title:${r.meta.title.slice(0, 60)}`
+}
+
+function saveCurrentDraft() {
+  if (typeof window === 'undefined') return
+  try {
+    const key = getDraftStorageKey(report.value, activeSampleId.value)
+    const payload: PersistedDraft = {
+      comments: comments.value,
+      viewedPaths: Array.from(viewedFilePaths.value),
+      selectedFindingIds: Array.from(selectedFindingIds.value),
+    }
+    window.localStorage.setItem(key, JSON.stringify(payload))
+  } catch {
+    // Ignore storage quota restrictions
+  }
+}
+
+function loadDraftForReport(nextReport: RadarReport, sampleId: string | null): PersistedDraft | null {
+  if (typeof window === 'undefined') return null
+  try {
+    const raw = window.localStorage.getItem(getDraftStorageKey(nextReport, sampleId))
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as Partial<PersistedDraft>
+    return {
+      comments: Array.isArray(parsed.comments) ? parsed.comments : [],
+      viewedPaths: Array.isArray(parsed.viewedPaths) ? parsed.viewedPaths : [],
+      selectedFindingIds: Array.isArray(parsed.selectedFindingIds) ? parsed.selectedFindingIds : [],
+    }
+  } catch {
+    return null
+  }
+}
 
 function syncHtmlTheme(dark: boolean) {
   if (typeof document === 'undefined') return
@@ -74,7 +126,19 @@ function hydratePreferences() {
   }
   syncHtmlTheme(isDark.value)
 
-  // Auto-open interactive onboarding tour on very first visit (skip if landing on a shared deep link)
+  // Restore saved draft for initial preset if any exists
+  const draft = loadDraftForReport(report.value, activeSampleId.value)
+  if (draft) {
+    const validPaths = new Set(report.value.files.map((f) => f.path))
+    const validFindingIds = new Set(report.value.findings.map((f) => f.id))
+    comments.value = draft.comments.filter((c) => validPaths.has(c.filePath))
+    viewedFilePaths.value = new Set(draft.viewedPaths.filter((p) => validPaths.has(p)))
+    if (draft.selectedFindingIds.length > 0) {
+      selectedFindingIds.value = new Set(draft.selectedFindingIds.filter((id) => validFindingIds.has(id)))
+    }
+  }
+
+  // Keep first-visit auto-opening interactive tour (skip only when landing on a shared deep link)
   const params = new URLSearchParams(window.location.search)
   const hasDeepLink = params.has('pr') || params.has('demo')
   if (!hasDeepLink && !window.localStorage.getItem('diffradar:guide-seen')) {
@@ -114,11 +178,28 @@ function applyNewReport(nextReport: RadarReport, sampleId: string | null) {
   selectedFilePath.value = nextReport.files[0]?.path ?? null
   highlightLine.value = null
   activeSeverityFilter.value = 'all'
+  activeDomainFilter.value = 'all'
   activeCategory.value = 'all'
-  comments.value = []
-  selectedFindingIds.value = new Set(
-    nextReport.findings.filter((f) => f.severity !== 'low').map((f) => f.id),
-  )
+
+  const validPaths = new Set(nextReport.files.map((f) => f.path))
+  const validFindingIds = new Set(nextReport.findings.map((f) => f.id))
+  const draft = loadDraftForReport(nextReport, sampleId)
+
+  if (draft) {
+    comments.value = draft.comments.filter((c) => validPaths.has(c.filePath))
+    viewedFilePaths.value = new Set(draft.viewedPaths.filter((p) => validPaths.has(p)))
+    const restoredFindings = draft.selectedFindingIds.filter((id) => validFindingIds.has(id))
+    selectedFindingIds.value =
+      restoredFindings.length > 0
+        ? new Set(restoredFindings)
+        : new Set(nextReport.findings.filter((f) => f.severity !== 'low').map((f) => f.id))
+  } else {
+    comments.value = []
+    viewedFilePaths.value = new Set()
+    selectedFindingIds.value = new Set(
+      nextReport.findings.filter((f) => f.severity !== 'low').map((f) => f.id),
+    )
+  }
 }
 
 export function useRadarStore() {
@@ -211,10 +292,34 @@ export function useRadarStore() {
     return url.toString()
   }
 
-  /**
-   * Detect if served by `npx diffradar` local CLI server and subscribe to live watch updates.
-   * Only fetches /api/report when the CLI injects `window.__DIFFRADAR_LOCAL__` (avoids 404/500 console noise on static hosts).
-   */
+  const applyLocalUpdate = (nextReport: RadarReport) => {
+    const prevPath = selectedFilePath.value
+    report.value = nextReport
+    selectedFindingIds.value = new Set(
+      nextReport.findings.filter((f) => f.severity !== 'low').map((f) => f.id),
+    )
+    if (prevPath && nextReport.files.some((f) => f.path === prevPath)) {
+      selectedFilePath.value = prevPath
+    } else {
+      selectedFilePath.value = nextReport.files[0]?.path ?? null
+    }
+  }
+
+  const refreshLocalCli = async () => {
+    if (!isLocalMode.value) return
+    isRefreshingLocal.value = true
+    try {
+      const res = await fetch('/api/report?refresh=1', { headers: { Accept: 'application/json' } })
+      if (!res.ok) return
+      const data = (await res.json()) as { report?: RadarReport }
+      if (data.report) {
+        applyLocalUpdate(data.report)
+      }
+    } finally {
+      isRefreshingLocal.value = false
+    }
+  }
+
   const tryConnectLocalCli = async () => {
     if (typeof window === 'undefined' || !(window as { __DIFFRADAR_LOCAL__?: boolean }).__DIFFRADAR_LOCAL__) {
       return
@@ -237,16 +342,7 @@ export function useRadarStore() {
           try {
             const payload = JSON.parse(event.data) as { report?: RadarReport }
             if (payload.report) {
-              const prevPath = selectedFilePath.value
-              report.value = payload.report
-              selectedFindingIds.value = new Set(
-                payload.report.findings.filter((f) => f.severity !== 'low').map((f) => f.id),
-              )
-              if (prevPath && payload.report.files.some((f) => f.path === prevPath)) {
-                selectedFilePath.value = prevPath
-              } else {
-                selectedFilePath.value = payload.report.files[0]?.path ?? null
-              }
+              applyLocalUpdate(payload.report)
             }
           } catch {
             // ignore keepalive heartbeat frames
@@ -254,7 +350,7 @@ export function useRadarStore() {
         }
       }
     } catch {
-      // Static browser mode (Vercel / GitHub Pages) — keep showcase sample loaded
+      // Static browser mode
     }
   }
 
@@ -275,6 +371,9 @@ export function useRadarStore() {
       if (activeSeverityFilter.value !== 'all' && f.severity !== activeSeverityFilter.value) {
         return false
       }
+      if (activeDomainFilter.value !== 'all' && f.domain !== activeDomainFilter.value) {
+        return false
+      }
       return true
     })
   })
@@ -282,6 +381,38 @@ export function useRadarStore() {
   const selectedFile = computed(() => {
     return report.value.files.find((f) => f.path === selectedFilePath.value) ?? report.value.files[0] ?? null
   })
+
+  const viewedCount = computed(() => {
+    const existing = new Set(report.value.files.map((f) => f.path))
+    let count = 0
+    for (const p of viewedFilePaths.value) {
+      if (existing.has(p)) count++
+    }
+    return count
+  })
+
+  const isFileViewed = (filePath: string) => viewedFilePaths.value.has(filePath)
+
+  const toggleFileViewed = (filePath: string, advanceToNextUnviewed = false) => {
+    const next = new Set(viewedFilePaths.value)
+    const becomingViewed = !next.has(filePath)
+    if (becomingViewed) next.add(filePath)
+    else next.delete(filePath)
+    viewedFilePaths.value = next
+    saveCurrentDraft()
+
+    if (becomingViewed && advanceToNextUnviewed) {
+      const list = filteredFiles.value
+      const curIdx = list.findIndex((f) => f.path === filePath)
+      const nextUnviewed =
+        list.slice(curIdx + 1).find((f) => !next.has(f.path)) ??
+        list.find((f) => !next.has(f.path))
+      if (nextUnviewed) {
+        selectedFilePath.value = nextUnviewed.path
+        highlightLine.value = null
+      }
+    }
+  }
 
   const selectFile = (filePath: string, line: number | null = null) => {
     selectedFilePath.value = filePath
@@ -301,14 +432,17 @@ export function useRadarStore() {
     if (next.has(findingId)) next.delete(findingId)
     else next.add(findingId)
     selectedFindingIds.value = next
+    saveCurrentDraft()
   }
 
   const selectAllFindings = () => {
     selectedFindingIds.value = new Set(report.value.findings.map((f) => f.id))
+    saveCurrentDraft()
   }
 
   const clearSelectedFindings = () => {
     selectedFindingIds.value = new Set()
+    saveCurrentDraft()
   }
 
   const addComment = (payload: {
@@ -332,10 +466,12 @@ export function useRadarStore() {
         createdAt: Date.now(),
       },
     ]
+    saveCurrentDraft()
   }
 
   const removeComment = (commentId: string) => {
     comments.value = comments.value.filter((c) => c.id !== commentId)
+    saveCurrentDraft()
   }
 
   const compiledPrompt = computed(() =>
@@ -364,6 +500,7 @@ export function useRadarStore() {
     activeSampleId,
     isLocalMode,
     isWatching,
+    isRefreshingLocal,
     selectedFilePath,
     highlightLine,
     mainViewMode,
@@ -372,11 +509,14 @@ export function useRadarStore() {
     searchQuery,
     activeCategory,
     activeSeverityFilter,
+    activeDomainFilter,
     comments,
+    viewedFilePaths,
     selectedFindingIds,
     isPromptDrawerOpen,
     isImportModalOpen,
     isGuideOpen,
+    isCommandPaletteOpen,
     promptTarget,
     includeFindingsInPrompt,
     includeCommentsInPrompt,
@@ -386,6 +526,7 @@ export function useRadarStore() {
     filteredFiles,
     filteredFindings,
     selectedFile,
+    viewedCount,
     compiledPrompt,
     promptTokenCount,
     promptItemCount,
@@ -400,6 +541,9 @@ export function useRadarStore() {
     hydrateFromUrl,
     getShareUrl,
     tryConnectLocalCli,
+    refreshLocalCli,
+    isFileViewed,
+    toggleFileViewed,
     selectFile,
     selectAdjacentFile,
     toggleFindingSelection,

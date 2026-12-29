@@ -10,6 +10,7 @@ import RiskPanel from './components/RiskPanel.vue'
 import PromptDrawer from './components/PromptDrawer.vue'
 import ImportModal from './components/ImportModal.vue'
 import GuideOverlay from './components/GuideOverlay.vue'
+import CommandPalette from './components/CommandPalette.vue'
 import { useRadarStore } from './composables/useRadarStore'
 
 const store = useRadarStore()
@@ -44,6 +45,12 @@ async function handleDrop(event: DragEvent) {
 }
 
 function handleKeydown(event: KeyboardEvent) {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+    event.preventDefault()
+    store.isCommandPaletteOpen.value = !store.isCommandPaletteOpen.value
+    return
+  }
+
   const target = event.target as HTMLElement | null
   const isTyping =
     target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)
@@ -51,10 +58,20 @@ function handleKeydown(event: KeyboardEvent) {
   if (event.key === 'Escape') {
     store.isPromptDrawerOpen.value = false
     store.isImportModalOpen.value = false
+    store.isCommandPaletteOpen.value = false
     return
   }
 
-  if (isTyping || event.metaKey || event.ctrlKey || event.altKey || store.isGuideOpen.value) return
+  if (
+    isTyping ||
+    event.metaKey ||
+    event.ctrlKey ||
+    event.altKey ||
+    store.isGuideOpen.value ||
+    store.isCommandPaletteOpen.value
+  ) {
+    return
+  }
 
   if (event.key === '?') {
     event.preventDefault()
@@ -65,6 +82,11 @@ function handleKeydown(event: KeyboardEvent) {
   } else if (event.key === 'k') {
     event.preventDefault()
     store.selectAdjacentFile(-1)
+  } else if (event.key === 'v') {
+    event.preventDefault()
+    if (store.selectedFile.value) {
+      store.toggleFileViewed(store.selectedFile.value.path, true)
+    }
   } else if (event.key === 'g') {
     event.preventDefault()
     store.mainViewMode.value = store.mainViewMode.value === 'graph' ? 'diff' : 'graph'
@@ -140,5 +162,6 @@ onUnmounted(() => {
     <PromptDrawer />
     <ImportModal />
     <GuideOverlay />
+    <CommandPalette />
   </div>
 </template>

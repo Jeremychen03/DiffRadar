@@ -68,6 +68,14 @@ export function startLocalWorkbenchServer(options: LocalServerOptions): void {
     const pathname = reqUrl.pathname
 
     if (pathname === '/api/report') {
+      if (reqUrl.searchParams.get('refresh') === '1') {
+        try {
+          const { rawDiff, meta } = collectLocalGitDiff(options.gitOptions)
+          latestReport = analyzeDiff(rawDiff, meta, { ignorePatterns: options.ignorePatterns })
+        } catch {
+          // Keep previous report if transient git lock occurs
+        }
+      }
       res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' })
       res.end(JSON.stringify({ report: latestReport, watch: options.watch }))
       return

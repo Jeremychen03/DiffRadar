@@ -12,6 +12,12 @@ const gradeBadgeClass = computed(() => {
   return 'sev-critical'
 })
 
+const viewedPercent = computed(() => {
+  const total = store.report.value.files.length
+  if (total === 0) return 0
+  return Math.round((store.viewedCount.value / total) * 100)
+})
+
 const viewTabs = computed<Array<{ mode: MainViewMode; label: string }>>(() => [
   { mode: 'diff', label: store.t('viewDiff') },
   { mode: 'graph', label: store.t('viewGraph') },
@@ -64,6 +70,20 @@ const viewTabs = computed<Array<{ mode: MainViewMode; label: string }>>(() => [
           </span>
           <span class="font-semibold" style="color: var(--diff-del-text)">
             -{{ store.report.value.summary.deletions }}
+          </span>
+          <span
+            v-if="store.report.value.files.length > 0"
+            class="inline-flex items-center gap-1.5 text-[11.5px]"
+          >
+            <span class="h-1.5 w-11 overflow-hidden rounded-full bg-[var(--bg-elevated)]">
+              <span
+                class="block h-full rounded-full transition-all duration-200"
+                :style="{ width: `${viewedPercent}%`, backgroundColor: 'var(--accent-solid)' }"
+              />
+            </span>
+            <span>
+              {{ store.viewedCount.value }}/{{ store.report.value.files.length }} {{ store.t('viewedProgress') }}
+            </span>
           </span>
         </div>
       </div>

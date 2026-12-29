@@ -119,13 +119,27 @@ npm run dev
 
 ---
 
+## 键盘快捷键
+
+| 快捷键 | 功能 |
+| :---: | :--- |
+| `j` / `k` | 切换上 / 下一个文件 |
+| `v` | 标记当前文件已审并自动跳至下一个未审文件 |
+| `Ctrl+K` / `⌘K` | 打开全局命令面板（快搜文件 / 动作 / 演示） |
+| `g` | 切换代码 Diff / 影响面图谱视图 |
+| `e` | 打开「导出给 Agent」抽屉 |
+| `?` | 随时打开 7 步新手聚光灯向导 |
+| `Esc` | 关闭当前弹窗或抽屉 |
+
+---
+
 ## 项目架构
 
 项目采用结构清晰、方便二次阅读与贡献的 **npm workspaces + TypeScript Monorepo**：
 
 ```text
 DiffRadar/
-├── packages/core   # @diffradar/core — 零运行时依赖：Diff 解析、12 类风险雷达、影响面图谱、Prompt 编译器、GitHub PR 抓取
+├── packages/core   # @diffradar/core — 零运行时依赖：Diff 解析、24 类风险雷达、影响面图谱、Prompt 编译器、GitHub PR 抓取
 ├── apps/web        # @diffradar/web  — Vue 3 + TypeScript + Vite + Tailwind CSS v4 + Shiki 精简纯 JS 高亮引擎
 └── packages/cli    # diffradar       — 零外部依赖 Node CLI（本地服务、SSE 实时监听、ANSI 终端报告、CI 门禁）
 ```

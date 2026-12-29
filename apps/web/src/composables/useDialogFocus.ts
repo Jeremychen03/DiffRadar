@@ -60,14 +60,28 @@ export function useDialogFocus(
         document.addEventListener('keydown', handleTabTrap)
         await nextTick()
         const items = getFocusable()
-        const firstInteractive = items[0] ?? containerRef.value
+        const firstInteractive =
+          items.find((el) => el.hasAttribute('data-autofocus')) ??
+          items.find((el) => el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') ??
+          items.find((el) => !el.getAttribute('aria-label')?.toLowerCase().includes('close')) ??
+          items[0] ??
+          containerRef.value
         firstInteractive?.focus()
       } else {
         document.removeEventListener('keydown', handleTabTrap)
-        if (previousOpener && document.contains(previousOpener)) {
-          previousOpener.focus()
-        }
+        const opener = previousOpener
         previousOpener = null
+        if (opener && typeof window !== 'undefined') {
+          window.requestAnimationFrame(() => {
+            if (!isOpen() && document.contains(opener)) {
+              const active = document.activeElement
+              // Restore opener focus only if another dialog/input has not intentionally taken focus
+              if (!active || active === document.body || active === document.documentElement) {
+                opener.focus()
+              }
+            }
+          })
+        }
       }
     },
     { immediate: true },

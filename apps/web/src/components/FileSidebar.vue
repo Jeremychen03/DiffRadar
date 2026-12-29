@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Filter, Search } from 'lucide-vue-next'
+import { CheckCircle2, Filter, Search } from 'lucide-vue-next'
 import type { DiffFile, FileCategory, Severity } from '@diffradar/core'
 import { useRadarStore } from '../composables/useRadarStore'
 
@@ -111,13 +111,23 @@ function splitFilePath(fullPath: string): { name: string; dir: string } {
 
               <div class="flex items-center justify-between gap-2">
                 <div class="flex min-w-0 items-center gap-2">
+                  <CheckCircle2
+                    v-if="store.isFileViewed(file.path)"
+                    class="h-3.5 w-3.5 shrink-0"
+                    style="color: var(--accent-solid)"
+                    aria-hidden="true"
+                  />
                   <span
+                    v-else
                     class="font-mono text-[11px] font-bold"
                     :style="{ color: statusMeta(file.status).color }"
                   >
                     {{ statusMeta(file.status).char }}
                   </span>
-                  <span class="truncate font-mono text-[13px] font-semibold text-[var(--text-primary)]">
+                  <span
+                    class="truncate font-mono text-[13px] font-semibold text-[var(--text-primary)]"
+                    :class="store.isFileViewed(file.path) ? 'opacity-60' : ''"
+                  >
                     {{ splitFilePath(file.path).name }}
                   </span>
                 </div>

@@ -1,17 +1,54 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Eye, EyeOff, FileCode, Github, Loader2, Upload, X } from 'lucide-vue-next'
+import { Check, Copy, Eye, EyeOff, FileCode, Github, Loader2, Terminal, Upload, X } from 'lucide-vue-next'
 import { useDialogFocus } from '../composables/useDialogFocus'
 import { useRadarStore } from '../composables/useRadarStore'
 
 const store = useRadarStore()
 const dialogRef = ref<HTMLElement | null>(null)
-const tab = ref<'pr' | 'paste' | 'upload'>('pr')
+const tab = ref<'pr' | 'paste' | 'upload' | 'cli'>('pr')
 const prUrl = ref('')
 const token = ref('')
 const showToken = ref(false)
 const rawDiffText = ref('')
 const customTitle = ref('')
+const copiedSnippetKey = ref<string | null>(null)
+
+const CLI_SNIPPETS = [
+  {
+    key: 'local',
+    labelEn: 'Review local uncommitted changes + new AI files',
+    labelZh: '审查本地工作区改动 + AI 新建的未追踪文件',
+    code: 'npx diffradar',
+  },
+  {
+    key: 'watch',
+    labelEn: 'Live-watch while Claude Code / Cursor edits files',
+    labelZh: '实时监听模式（AI 每改一次代码自动刷新面板）',
+    code: 'npx diffradar --watch',
+  },
+  {
+    key: 'ci',
+    labelEn: 'CI risk gate (exits 1 if High/Critical detected)',
+    labelZh: 'GitHub Actions / CI 风险门禁（发现高危返回退出码 1）',
+    code: 'npx diffradar --base origin/main --ci --fail-on high',
+  },
+]
+
+const GH_ACTION_SNIPPET = `- name: DiffRadar Security & AI Risk Gate
+  run: npx diffradar --base origin/\${{ github.base_ref }} --ci --fail-on high`
+
+async function copySnippet(key: string, text: string) {
+  try {
+    await navigator.clipboard.writeText(text)
+    copiedSnippetKey.value = key
+    setTimeout(() => {
+      if (copiedSnippetKey.value === key) copiedSnippetKey.value = null
+    }, 1600)
+  } catch {
+    // ignore
+  }
+}
 
 const QUICK_REAL_PRS = [
   { ref: 'vitejs/vite#24651', tagEn: '21 files · Impact Graph', tagZh: '21 文件 · 图谱与导出变更' },
@@ -131,6 +168,21 @@ async function handleFileChange(event: Event) {
             <Upload class="h-4 w-4" aria-hidden="true" />
             <span>{{ store.t('importTabUpload') }}</span>
           </button>
+          <button
+            type="button"
+            role="tab"
+            :aria-selected="tab === 'cli'"
+            class="flex cursor-pointer items-center gap-1.5 border-b-2 px-3 pb-2.5 text-[13px] font-semibold transition-colors"
+            :class="
+              tab === 'cli'
+                ? 'border-[var(--accent-solid)] text-[var(--text-primary)]'
+                : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            "
+            @click="tab = 'cli'"
+          >
+            <Terminal class="h-4 w-4" aria-hidden="true" />
+            <span>{{ store.t('importTabCli') }}</span>
+          </button>
         </div>
 
         <div class="p-5">
@@ -242,13 +294,56 @@ async function handleFileChange(event: Event) {
           </form>
 
           <label
-            v-else
+            v-else-if="tab === 'upload'"
             class="flex cursor-pointer flex-col items-center justify-center gap-2.5 rounded-xl border-2 border-dashed border-[var(--border-strong)] bg-[var(--bg-subtle)] px-6 py-12 text-center transition-colors hover:border-[var(--accent-solid)]"
           >
             <Upload class="h-6 w-6" style="color: var(--accent-solid)" aria-hidden="true" />
             <span class="text-[13px] font-medium text-[var(--text-primary)]">{{ store.t('dropFileHint') }}</span>
             <input type="file" accept=".diff,.patch,.txt" class="sr-only" @change="handleFileChange" />
           </label>
+
+          <!-- Local CLI & GitHub Actions Quick Setup Tab -->
+          <div v-else class="space-y-3">
+            <div
+              v-for="item in CLI_SNIPPETS"
+              :key="item.key"
+              class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3"
+            >
+              <div class="mb-1.5 flex items-center justify-between gap-2">
+                <span class="text-[12px] font-medium text-[var(--text-secondary)]">
+                  {{ store.locale.value === 'zh' ? item.labelZh : item.labelEn }}
+                </span>
+                <button
+                  type="button"
+                  class="flex cursor-pointer items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                  @click="copySnippet(item.key, item.code)"
+                >
+                  <Check v-if="copiedSnippetKey === item.key" class="h-3 w-3" style="color: var(--accent-solid)" aria-hidden="true" />
+                  <Copy v-else class="h-3 w-3" aria-hidden="true" />
+                  <span>{{ copiedSnippetKey === item.key ? store.t('copied') : 'Copy' }}</span>
+                </button>
+              </div>
+              <pre class="overflow-x-auto font-mono text-[12.5px] font-semibold text-[var(--text-primary)]">{{ item.code }}</pre>
+            </div>
+
+            <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3">
+              <div class="mb-1.5 flex items-center justify-between gap-2">
+                <span class="text-[12px] font-medium text-[var(--text-secondary)]">
+                  {{ store.locale.value === 'zh' ? 'GitHub Actions 步骤片段' : 'GitHub Actions step snippet' }}
+                </span>
+                <button
+                  type="button"
+                  class="flex cursor-pointer items-center gap-1 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 text-[11.5px] font-medium text-[var(--text-secondary)] hover:border-[var(--border-strong)] hover:text-[var(--text-primary)]"
+                  @click="copySnippet('gha', GH_ACTION_SNIPPET)"
+                >
+                  <Check v-if="copiedSnippetKey === 'gha'" class="h-3 w-3" style="color: var(--accent-solid)" aria-hidden="true" />
+                  <Copy v-else class="h-3 w-3" aria-hidden="true" />
+                  <span>{{ copiedSnippetKey === 'gha' ? store.t('copied') : 'Copy' }}</span>
+                </button>
+              </div>
+              <pre class="overflow-x-auto font-mono text-[12px] leading-relaxed text-[var(--text-primary)]">{{ GH_ACTION_SNIPPET }}</pre>
+            </div>
+          </div>
         </div>
       </div>
     </div>

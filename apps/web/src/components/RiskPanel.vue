@@ -41,6 +41,14 @@ const severityFilters = computed<Array<{ key: Severity | 'all'; label: string; c
   { key: 'low', label: store.t('low'), count: store.report.value.summary.lowCount },
 ])
 
+const activeDomains = computed<Array<{ key: RiskDomain; label: string; count: number }>>(() => {
+  const counts = store.report.value.summary.domainCounts
+  const order: RiskDomain[] = ['security', 'supply-chain', 'testing', 'ai-slop', 'breaking', 'reliability']
+  return order
+    .filter((d) => counts[d] > 0)
+    .map((d) => ({ key: d, label: domainLabel(d), count: counts[d] }))
+})
+
 function shortFileName(path: string): string {
   return path.split('/').pop() ?? path
 }
@@ -123,6 +131,36 @@ function jumpTo(filePath: string, line: number | null) {
           >
             {{ item.label }}
             <span class="ml-0.5 font-mono">{{ item.count }}</span>
+          </button>
+        </div>
+
+        <div v-if="activeDomains.length > 1" class="flex flex-wrap gap-1">
+          <button
+            type="button"
+            class="cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors"
+            :class="
+              store.activeDomainFilter.value === 'all'
+                ? 'accent-pill font-semibold'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            "
+            @click="store.activeDomainFilter.value = 'all'"
+          >
+            {{ store.t('allDomains') }}
+          </button>
+          <button
+            v-for="dom in activeDomains"
+            :key="dom.key"
+            type="button"
+            class="cursor-pointer rounded-md border px-2 py-0.5 text-[11px] font-medium transition-colors"
+            :class="
+              store.activeDomainFilter.value === dom.key
+                ? 'accent-pill font-semibold'
+                : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            "
+            @click="store.activeDomainFilter.value = dom.key"
+          >
+            {{ dom.label }}
+            <span class="ml-0.5 font-mono opacity-80">{{ dom.count }}</span>
           </button>
         </div>
 

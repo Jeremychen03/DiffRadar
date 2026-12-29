@@ -1,6 +1,6 @@
 {
   "name": "@diffradar/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Zero-dependency Git diff parser, 24-rule static security & AI risk radar, impact graph builder, and agent prompt compiler",
   "type": "module",
   "main": "./dist/index.js",

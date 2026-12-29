@@ -4,7 +4,7 @@ import { collectLocalGitDiff } from './git.js'
 import { formatTerminalReport, shouldFailCi } from './reporter.js'
 import { startLocalWorkbenchServer } from './server.js'
 
-const VERSION = '0.1.0'
+const VERSION = '0.2.0'
 
 const HELP_TEXT = `
 DiffRadar v${VERSION} — X-ray code review, impact graph & static AI risk radar
