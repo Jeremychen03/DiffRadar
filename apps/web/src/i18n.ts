@@ -2,7 +2,7 @@ export type Locale = 'en' | 'zh'
 
 const DICT = {
   en: {
-    tagline: 'AI Code Review X-Ray',
+    tagline: 'AI Code Review Radar',
     localMode: 'Local Git',
     liveDemo: 'Browser Sandbox',
     prPlaceholder: 'Paste GitHub PR URL or owner/repo#123...',
@@ -54,8 +54,11 @@ const DICT = {
     promptSubtitle: 'Paste directly into Claude Code, Cursor, Codex, Antigravity, or a GitHub PR comment.',
     targetUniversal: 'Universal MD',
     targetClaude: 'Claude Code XML',
+    targetCodex: 'Codex',
+    targetAntigravity: 'Antigravity',
     targetCursor: 'Cursor / Windsurf',
     targetGithub: 'GitHub PR Report',
+    downloadMd: 'Download .md',
     importTitle: 'Inspect a GitHub PR or Raw Git Diff',
     importTabPr: 'GitHub PR URL',
     importTabPaste: 'Paste Git Diff',
@@ -126,7 +129,7 @@ const DICT = {
     shortcutsHint: 'j/k · v viewed · [ ] panels',
   },
   zh: {
-    tagline: 'AI 代码审查 X 光机',
+    tagline: 'AI 代码审查雷达',
     localMode: '本地仓库',
     liveDemo: '在线演示',
     prPlaceholder: '粘贴 GitHub PR 链接或 owner/repo#123...',
@@ -178,8 +181,11 @@ const DICT = {
     promptSubtitle: '直接粘贴给 Claude Code、Cursor、Codex、Antigravity，或作为 GitHub PR 体检评论。',
     targetUniversal: '通用 Markdown',
     targetClaude: 'Claude Code XML',
+    targetCodex: 'Codex',
+    targetAntigravity: 'Antigravity',
     targetCursor: 'Cursor / Windsurf',
     targetGithub: 'GitHub PR 报告',
+    downloadMd: '下载 .md',
     importTitle: '透视 GitHub PR 或导入本地 Git Diff',
     importTabPr: 'GitHub PR 链接',
     importTabPaste: '粘贴 Git Diff',

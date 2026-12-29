@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { Check, Copy, Sparkles, X } from 'lucide-vue-next'
+import { Check, Copy, Download, Sparkles, X } from 'lucide-vue-next'
 import type { PromptTarget } from '@diffradar/core'
 import { useDialogFocus } from '../composables/useDialogFocus'
 import { useRadarStore } from '../composables/useRadarStore'
@@ -15,9 +15,29 @@ useDialogFocus(drawerRef, () => store.isPromptDrawerOpen.value)
 const targets = computed<Array<{ key: PromptTarget; label: string }>>(() => [
   { key: 'universal', label: store.t('targetUniversal') },
   { key: 'claude-code', label: store.t('targetClaude') },
+  { key: 'codex', label: store.t('targetCodex') },
+  { key: 'antigravity', label: store.t('targetAntigravity') },
   { key: 'cursor', label: store.t('targetCursor') },
   { key: 'github-pr', label: store.t('targetGithub') },
 ])
+
+function downloadPromptFile() {
+  if (typeof window === 'undefined') return
+  const ext =
+    store.promptTarget.value === 'claude-code' || store.promptTarget.value === 'antigravity'
+      ? 'xml'
+      : 'md'
+  const filename = `diffradar-${store.promptTarget.value}.${ext}`
+  const blob = new Blob([store.compiledPrompt.value], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const a = document.createElement('a')
+  a.href = url
+  a.download = filename
+  document.body.appendChild(a)
+  a.click()
+  document.body.removeChild(a)
+  URL.revokeObjectURL(url)
+}
 
 async function copyCompiledPrompt() {
   try {
@@ -147,13 +167,21 @@ async function copyCompiledPrompt() {
             </template>
           </span>
 
-          <div class="flex items-center gap-2.5">
+          <div class="flex items-center gap-2">
             <button
               type="button"
-              class="cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 py-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
+              class="cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2 text-[13px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
               @click="store.isPromptDrawerOpen.value = false"
             >
               {{ store.t('cancel') }}
+            </button>
+            <button
+              type="button"
+              class="flex cursor-pointer items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-3.5 py-2 text-[13px] font-medium text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+              @click="downloadPromptFile"
+            >
+              <Download class="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{{ store.t('downloadMd') }}</span>
             </button>
             <button
               type="button"

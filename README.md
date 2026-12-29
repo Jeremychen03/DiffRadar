@@ -2,14 +2,17 @@
 
 # DiffRadar
 
-**X-Ray Visual Code Review, Impact Graph & Static AI Risk Radar for Git Diffs and GitHub PRs.**
+**AI Code Review Radar — Visual Diff Workbench, Impact Graph & 24-Rule Static Security Scanner for Git Diffs and GitHub PRs.**
 
 Zero API keys · Zero backend · Instant Browser Playground + Local `npx diffradar` CLI
 
+<sub>**AI 代码审查雷达**：离线静态安全扫描 · 交互式影响面图谱 · 一键导出 Claude Code / Codex / Antigravity / Cursor 修复指令 → <a href="./README.zh-CN.md"><strong>阅读完整简体中文文档（含中文界面截图）</strong></a></sub>
+
 <p>
-  <a href="https://jeremychen03.github.io/DiffRadar/"><strong>Live Online Demo</strong></a> ·
-  <a href="https://jeremychen03.github.io/DiffRadar/?pr=vitejs/vite#24651">Try a Real Vite PR</a> ·
-  <a href="./README.zh-CN.md">简体中文</a> ·
+  <strong>English</strong> ·
+  <a href="./README.zh-CN.md"><strong>简体中文</strong></a> ·
+  <a href="https://jeremychen03.github.io/DiffRadar/?lang=en"><strong>Live Online Demo</strong></a> ·
+  <a href="https://jeremychen03.github.io/DiffRadar/?lang=en&pr=vitejs/vite#24651">Try a Real Vite PR</a> ·
   <a href="#quick-start">Quick Start</a> ·
   <a href="#static-risk-rules-24-rules--6-domains">24 Risk Rules</a>
 </p>
@@ -23,11 +26,11 @@ Zero API keys · Zero backend · Instant Browser Playground + Local `npx diffrad
 
 <br />
 
-<a href="https://jeremychen03.github.io/DiffRadar/">
+<a href="https://jeremychen03.github.io/DiffRadar/?lang=en">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./docs/preview-dark.png" />
     <source media="(prefers-color-scheme: light)" srcset="./docs/preview-light.png" />
-    <img src="./docs/preview-dark.png" alt="DiffRadar Workbench Preview" width="920" />
+    <img src="./docs/preview-dark.png" alt="DiffRadar Workbench Preview (English)" width="920" />
   </picture>
 </a>
 
@@ -49,11 +52,19 @@ Plain `git diff` dumps alphabetical walls of text. You miss subtle AI shortcuts 
   - **Word-level intra-line diff highlighting** layered directly onto Shiki syntax tokens (Unified & Split views, Dark & Light themes).
   - **4-edge resizable panes** (left file tree, right risk panel, `Graph + Diff` vertical split, and `Split` diff column seam) with double-click reset and `localStorage` persistence.
   - **Adjustable code font size (`11px–20px`)**, **Word Wrap toggle**, **1-click copy path**, **Zen Mode panel collapse (`[` / `]`)**, **File "Mark viewed" (`v`) + review progress bar + auto-saved review drafts**, **Quick `All / Risky / Unviewed` filters**, **auto-collapsed lockfiles/generated files**, and a discoverable **`Ctrl+K` Command Palette**.
-- **1-Click "Export for Agent"**: Drop inline comments directly on diff lines, check/uncheck radar findings, and compile a token-efficient fix prompt for **Universal Markdown**, **Claude Code XML**, **Cursor / Windsurf**, or a **GitHub PR Health Summary**.
+- **1-Click "Export for Agent" (6 Dedicated Formats + `.md`/`.xml` Download)**: Drop inline comments directly on diff lines, check/uncheck radar findings, and compile a token-efficient fix prompt tailored for **Universal Markdown**, **Claude Code XML**, **Codex**, **Antigravity**, **Cursor / Windsurf**, or a **GitHub PR Health Summary**.
 - **Zero-Install Browser Mode + Local `npx` CLI**:
-  - Paste any public **GitHub PR, Commit, or Compare URL** (`vuejs/core#16910`, `owner/repo@sha`), drag-and-drop any `.diff`/`.patch` file onto the window, copy in-app **CLI / CI setup snippets**, or share direct deep links (`?pr=vitejs/vite#24651`).
+  - Paste any public **GitHub PR, Commit, or Compare URL** (`vuejs/core#16910`, `owner/repo@sha`), drag-and-drop any `.diff`/`.patch` file onto the window, copy in-app **CLI / CI setup snippets**, or share direct deep links (`?pr=vitejs/vite#24651`, `?lang=en` / `?lang=zh`).
   - Built-in **7-step Interactive Spotlight Guide** teaches GitHub beginners how PRs work and how to use every panel (auto-opens on first visit, reopen anytime via **Guide** or `?`).
   - Run `npx diffradar` inside your local repo (`--staged`, `--base main`, `--ignore "*.snap"`, `--watch`, `--ci`) — automatically includes untracked new files created by AI agents, plus a manual **Refresh local diff** button!
+
+<p align="center">
+  <a href="https://jeremychen03.github.io/DiffRadar/?lang=en">
+    <img src="./docs/preview-graph.png" alt="DiffRadar Interactive Impact Graph & Node Inspector (English)" width="920" />
+  </a>
+  <br />
+  <sub><em>Interactive Impact Graph with blast-radius highlighting and floating Node Inspector card.</em></sub>
+</p>
 
 ---
 

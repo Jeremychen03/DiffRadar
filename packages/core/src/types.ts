@@ -196,7 +196,13 @@ export interface RadarReport {
   generatedAt: string
 }
 
-export type PromptTarget = 'universal' | 'claude-code' | 'cursor' | 'github-pr'
+export type PromptTarget =
+  | 'universal'
+  | 'claude-code'
+  | 'codex'
+  | 'antigravity'
+  | 'cursor'
+  | 'github-pr'
 
 export interface PromptExportOptions {
   target: PromptTarget

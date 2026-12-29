@@ -74,6 +74,14 @@ export function buildAgentPrompt(
     return buildClaudeXmlPrompt(report, findings, activeComments, isZh)
   }
 
+  if (options.target === 'codex') {
+    return buildCodexPrompt(report, findings, activeComments, isZh)
+  }
+
+  if (options.target === 'antigravity') {
+    return buildAntigravityPrompt(report, findings, activeComments, isZh)
+  }
+
   return buildMarkdownPrompt(report, findings, activeComments, options.target, isZh)
 }
 
@@ -188,6 +196,139 @@ function buildClaudeXmlPrompt(
   }
 
   lines.push('</diffradar_review>')
+  return lines.join('\n')
+}
+
+function buildCodexPrompt(
+  report: RadarReport,
+  findings: RiskFinding[],
+  comments: ReviewComment[],
+  isZh: boolean,
+): string {
+  const lines: string[] = []
+  lines.push(
+    isZh
+      ? `# Codex 修复任务：${report.meta.title}`
+      : `# Codex Fix Task: ${report.meta.title}`,
+  )
+  lines.push('')
+  lines.push(isZh ? '## 执行约束' : '## Scope & Guardrails')
+  if (isZh) {
+    lines.push(
+      `- 当前 Diff 健康度：**${report.score}/100（${report.grade} 级）**，改动文件数：${report.summary.filesChanged}。`,
+    )
+    lines.push('- 仅针对下方列出的精确文件与行号实施最小化补丁，不要做无关格式调整或顺手重构。')
+    lines.push('- 严禁通过 `@ts-ignore`、`as any` 或跳过测试来绕过报错。')
+  } else {
+    lines.push(
+      `- Current Diff Health: **${report.score}/100 (Grade ${report.grade})** across ${report.summary.filesChanged} changed files.`,
+    )
+    lines.push('- Apply minimal, surgical patches scoped strictly to the files and lines listed below.')
+    lines.push('- Do not silence errors with `@ts-ignore`, `as any`, or skipped/deleted tests.')
+  }
+
+  if (comments.length > 0) {
+    lines.push('')
+    lines.push(isZh ? '## 1. 必须优先处理的人工批注' : '## 1. Reviewer Directives (Highest Priority)')
+    comments.forEach((c, idx) => {
+      const loc = c.line ? `\`${c.filePath}:${c.line}\`` : `\`${c.filePath}\``
+      const tag = isZh ? TAG_LABEL_ZH[c.tag] : TAG_LABEL_EN[c.tag]
+      lines.push(`${idx + 1}. **[${tag}]** ${loc} — ${c.body}`)
+    })
+  }
+
+  if (findings.length > 0) {
+    lines.push('')
+    const sec = comments.length > 0 ? '2' : '1'
+    lines.push(isZh ? `## ${sec}. 待修复静态风险项` : `## ${sec}. Static Risk Findings to Fix`)
+    findings.forEach((f, idx) => {
+      const loc = f.line ? `\`${f.filePath}:${f.line}\`` : `\`${f.filePath}\``
+      lines.push(
+        `${idx + 1}. **[${f.severity.toUpperCase()} · ${f.ruleId}]** ${loc} — ${isZh ? f.titleZh : f.title}`,
+      )
+      if (f.snippet) {
+        lines.push(`   - ${isZh ? '命中代码' : 'Target'}: \`${f.snippet}\``)
+      }
+      lines.push(`   - ${isZh ? '修复要求' : 'Fix'}: ${isZh ? f.suggestionZh : f.suggestion}`)
+    })
+  }
+
+  if (comments.length === 0 && findings.length === 0) {
+    lines.push('')
+    lines.push(
+      isZh
+        ? '_当前未勾选任何风险告警或批注。_'
+        : '_No active findings or reviewer comments selected._',
+    )
+  }
+
+  lines.push('')
+  lines.push(isZh ? '## 交付验证' : '## Verification')
+  if (isZh) {
+    lines.push('- 修复完成后运行项目的构建、类型检查与单元测试，确保全部通过。')
+    lines.push('- 输出简洁的改动摘要与验证命令结果。')
+  } else {
+    lines.push('- Run build, typecheck, and unit tests after editing and ensure all pass.')
+    lines.push('- Return a concise summary of modified files and verification output.')
+  }
+
+  return lines.join('\n')
+}
+
+function buildAntigravityPrompt(
+  report: RadarReport,
+  findings: RiskFinding[],
+  comments: ReviewComment[],
+  isZh: boolean,
+): string {
+  const lines: string[] = []
+  lines.push('<antigravity_task source="DiffRadar">')
+  lines.push('  <mission>')
+  lines.push(
+    isZh
+      ? `    针对 "${escapeXmlAttr(report.meta.title)}"（健康度 ${report.score}/100 · ${report.grade} 级，${report.summary.filesChanged} 个文件）执行精准代码审查修复与回归验证。`
+      : `    Resolve the verified code review issues in "${escapeXmlAttr(report.meta.title)}" (Health ${report.score}/100 · Grade ${report.grade}, ${report.summary.filesChanged} files) and verify with tests.`,
+  )
+  lines.push('  </mission>')
+
+  if (comments.length > 0) {
+    lines.push('  <reviewer_directives priority="p0">')
+    for (const c of comments) {
+      lines.push(
+        `    <directive file="${escapeXmlAttr(c.filePath)}" line="${c.line ?? 'file'}" tag="${c.tag}">${escapeXmlAttr(c.body)}</directive>`,
+      )
+    }
+    lines.push('  </reviewer_directives>')
+  }
+
+  if (findings.length > 0) {
+    lines.push('  <priority_findings>')
+    for (const f of findings) {
+      lines.push(
+        `    <item id="${f.id}" severity="${f.severity}" domain="${f.domain}" rule="${f.ruleId}" location="${escapeXmlAttr(f.filePath)}:${f.line ?? 'file'}">`,
+      )
+      lines.push(`      <issue>${escapeXmlAttr(isZh ? f.titleZh : f.title)}</issue>`)
+      if (f.snippet) {
+        lines.push(`      <evidence>${escapeXmlAttr(f.snippet)}</evidence>`)
+      }
+      lines.push(`      <remediation>${escapeXmlAttr(isZh ? f.suggestionZh : f.suggestion)}</remediation>`)
+      lines.push('    </item>')
+    }
+    lines.push('  </priority_findings>')
+  }
+
+  lines.push('  <acceptance_criteria>')
+  if (isZh) {
+    lines.push('    1. 每一项人工批注与高危风险告警均得到根因级修复（禁止注释屏蔽或跳过测试）。')
+    lines.push('    2. 改动聚焦问题本身，不引入无关重构。')
+    lines.push('    3. 运行构建、类型检查与自动化测试，确认 0 报错且无回归问题。')
+  } else {
+    lines.push('    1. Every reviewer directive and selected risk finding is fixed at the root cause (no lint/type suppressions or skipped tests).')
+    lines.push('    2. Changes remain minimal and strictly scoped to the listed items.')
+    lines.push('    3. Build, typecheck, and automated test suite pass with zero regressions.')
+  }
+  lines.push('  </acceptance_criteria>')
+  lines.push('</antigravity_task>')
   return lines.join('\n')
 }
 

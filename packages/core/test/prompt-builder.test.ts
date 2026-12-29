@@ -37,4 +37,21 @@ describe('buildAgentPrompt', () => {
     expect(md).toContain('### DiffRadar Pull Request Health Report')
     expect(md).toContain('| Health Score |')
   })
+
+  it('builds patch-first execution prompt for Codex', () => {
+    const codex = buildAgentPrompt(report, comments, { target: 'codex', locale: 'en' })
+    expect(codex).toContain('# Codex Fix Task:')
+    expect(codex).toContain('## Scope & Guardrails')
+    expect(codex).toContain('## Verification')
+    expect(codex).toContain('src/auth/token.ts:16')
+  })
+
+  it('builds structured mission brief for Antigravity', () => {
+    const agy = buildAgentPrompt(report, comments, { target: 'antigravity', locale: 'zh' })
+    expect(agy).toContain('<antigravity_task source="DiffRadar">')
+    expect(agy).toContain('<reviewer_directives priority="p0">')
+    expect(agy).toContain('<priority_findings>')
+    expect(agy).toContain('<acceptance_criteria>')
+    expect(agy).toContain('</antigravity_task>')
+  })
 })

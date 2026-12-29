@@ -202,6 +202,16 @@ function hydratePreferences() {
   if (savedLocale === 'en' || savedLocale === 'zh') {
     locale.value = savedLocale
   }
+  // Allow explicit URL language deep link (?lang=zh or ?lang=en) from bilingual READMEs
+  const initParams = new URLSearchParams(window.location.search)
+  const langParam = initParams.get('lang')?.toLowerCase()
+  if (langParam === 'zh' || langParam === 'zh-cn') {
+    locale.value = 'zh'
+    window.localStorage.setItem('diffradar:locale', 'zh')
+  } else if (langParam === 'en') {
+    locale.value = 'en'
+    window.localStorage.setItem('diffradar:locale', 'en')
+  }
   syncHtmlTheme(isDark.value)
   hydrateLayoutPrefs()
 

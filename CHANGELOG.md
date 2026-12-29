@@ -2,6 +2,17 @@
 
 All notable changes to **DiffRadar** are documented in this file.
 
+## [0.3.2] - 2026-12-30
+
+### Added
+- **Dedicated `Codex` and `Antigravity` Agent Fix Prompt targets** (`packages/core` + `PromptDrawer.vue`) with bespoke execution/verification templates and unit tests, bringing total export formats to 6 (`Universal MD`, `Claude Code XML`, `Codex`, `Antigravity`, `Cursor / Windsurf`, `GitHub PR Report`).
+- **1-click Download (`.md` / `.xml`) button** in `PromptDrawer.vue` alongside Copy Prompt.
+- **URL language deep links (`?lang=zh` / `?lang=en`)** so bilingual README links open directly in the matching UI locale.
+- **Dedicated localized screenshots** for English and Simplified Chinese READMEs (`docs/preview-zh-dark.png`, `docs/preview-zh-light.png`, `docs/preview-graph.png`, `docs/preview-zh-graph.png`).
+
+### Changed
+- Refined Chinese brand tagline from “AI 代码审查 X 光机” to **「AI 代码审查雷达」** for natural Chinese developer ergonomics and clearer alignment with DiffRadar.
+
 ## [0.3.1] - 2026-12-30
 
 ### Added

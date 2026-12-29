@@ -2,14 +2,15 @@
 
 # DiffRadar
 
-**AI 编程时代的“代码审查 X 光机” —— 离线静态风险雷达 · 交互式影响面图谱 · 一键导出 Agent 修复指令**
+**AI 代码审查雷达 —— 离线静态安全扫描 · 交互式影响面图谱 · 一键导出 Agent 修复指令**
 
 零 API Key · 零后端 · 浏览器 3 秒即用 + 本地一行 `npx diffradar`
 
 <p>
-  <a href="https://jeremychen03.github.io/DiffRadar/"><strong>在线演示站</strong></a> ·
-  <a href="https://jeremychen03.github.io/DiffRadar/?pr=vitejs/vite#24651">一键试测 Vite 真实 PR</a> ·
-  <a href="./README.md">English</a> ·
+  <a href="./README.md"><strong>English</strong></a> ·
+  <strong>简体中文</strong> ·
+  <a href="https://jeremychen03.github.io/DiffRadar/?lang=zh"><strong>在线演示站（中文）</strong></a> ·
+  <a href="https://jeremychen03.github.io/DiffRadar/?lang=zh&pr=vitejs/vite#24651">一键试测 Vite 真实 PR</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#24-类静态风险雷达规则6-大风险域">24 类静态规则</a>
 </p>
@@ -23,11 +24,11 @@
 
 <br />
 
-<a href="https://jeremychen03.github.io/DiffRadar/">
+<a href="https://jeremychen03.github.io/DiffRadar/?lang=zh">
   <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="./docs/preview-dark.png" />
-    <source media="(prefers-color-scheme: light)" srcset="./docs/preview-light.png" />
-    <img src="./docs/preview-dark.png" alt="DiffRadar 工作台界面预览" width="920" />
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/preview-zh-dark.png" />
+    <source media="(prefers-color-scheme: light)" srcset="./docs/preview-zh-light.png" />
+    <img src="./docs/preview-zh-dark.png" alt="DiffRadar 中文工作台界面预览" width="920" />
   </picture>
 </a>
 
@@ -51,11 +52,19 @@
   - **词级行内 Diff 高亮**：兼容 Shiki 语法高亮与亮/暗双主题，一眼锁定行内真正修改的词段。
   - **上下左右 4 处边框自由拖拽**：左栏、右栏、`图谱 + Diff` 上下分屏及 `双栏对比` 中缝全部支持鼠标拖拽（双击复原）并持久记忆。
   - **全套高效阅读控件**：代码字号实时调节（`11px–20px`）、自动换行开关、一键复制路径、左右栏一键折叠专注模式（`[` / `]`）、`v` 标记已审 + 进度条 + `localStorage` 草稿自动保存、文件树「有风险 / 未审」筛选、锁文件自动折叠，以及顶栏显眼可达的 **`Ctrl+K` 全局命令面板**。
-- **行内批注 → 一键「导出给 Agent」**：悬停代码行即可打标签批注，一键编译为低 Token 修复指令，支持 **通用 Markdown**、**Claude Code XML**、**Cursor / Windsurf** 与 **GitHub PR 体检报告**。
+- **行内批注 → 一键「导出给 Agent」（6 大专属格式 + 一键下载 `.md`/`.xml`）**：悬停代码行即可打标签批注，一键编译为低 Token 修复指令，原生支持 **通用 Markdown**、**Claude Code XML**、**Codex**、**Antigravity**、**Cursor / Windsurf** 与 **GitHub PR 体检报告**。
 - **三栖形态 + 新手聚光灯向导**：
-  - **纯前端在线版**：支持粘贴任意公开 **GitHub PR / Commit / Compare** 链接、全局拖放 `.diff`/`.patch` 文件、内置 `CLI / CI` 一键复制接入页、一键复制 `?pr=` 深度分享链接，并内置 3 套高危演示案例与 **7 步交互式 PR 新手向导**（首次自动弹出，随时点「使用向导」或按 `?` 重开）。
+  - **纯前端在线版**：支持粘贴任意公开 **GitHub PR / Commit / Compare** 链接、全局拖放 `.diff`/`.patch` 文件、内置 `CLI / CI` 一键复制接入页、支持 `?pr=` 与 `?lang=zh/en` 深度分享链接，并内置 3 套高危演示案例与 **7 步交互式 PR 新手向导**（首次自动弹出，随时点「使用向导」或按 `?` 重开）。
   - **本地 CLI 工作台**：在任意本地仓库执行 `npx diffradar`（自动连同 AI 新建的未追踪文件一并扫描），支持 `--watch` 实时热更新、手动刷新本地 Diff 与 `--ignore` 过滤。
   - **CI 风险门禁**：`npx diffradar --ci --fail-on high` 可直接接入 GitHub Actions 拦截高危提交。
+
+<p align="center">
+  <a href="https://jeremychen03.github.io/DiffRadar/?lang=zh">
+    <img src="./docs/preview-zh-graph.png" alt="DiffRadar 交互式影响面图谱与节点悬停浮卡（中文界面）" width="920" />
+  </a>
+  <br />
+  <sub><em>交互式文件影响面图谱：悬停节点实时高亮上下游依赖链路与风险详情浮卡。</em></sub>
+</p>
 
 ---
 
