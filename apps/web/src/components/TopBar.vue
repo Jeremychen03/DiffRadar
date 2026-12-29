@@ -3,6 +3,7 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import {
   Check,
   ChevronDown,
+  Command,
   FileUp,
   Github,
   HelpCircle,
@@ -125,7 +126,7 @@ onUnmounted(() => {
     <!-- Center: Clean PR Input + Always-Reachable Demos & Import -->
     <div data-tour="pr-bar" class="flex min-w-0 flex-1 items-center justify-center gap-1.5 sm:gap-2.5">
       <form
-        class="hidden w-full max-w-[440px] items-center overflow-hidden rounded-lg border border-[var(--border-strong)] bg-[var(--bg-subtle)] transition-colors focus-within:border-[var(--accent-solid)] focus-within:ring-2 focus-within:ring-[var(--accent-solid)]/25 sm:flex"
+        class="hidden w-full max-w-[400px] items-center overflow-hidden rounded-lg border border-[var(--border-strong)] bg-[var(--bg-subtle)] transition-colors focus-within:border-[var(--accent-solid)] focus-within:ring-2 focus-within:ring-[var(--accent-solid)]/30 sm:flex"
         @submit.prevent="handleInspectPr"
       >
         <Search class="ml-2.5 h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
@@ -133,7 +134,7 @@ onUnmounted(() => {
           v-model="prInput"
           type="text"
           :placeholder="store.t('prPlaceholder')"
-          class="h-9 w-full bg-transparent px-2 text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none sm:text-[13px]"
+          class="h-9 w-full bg-transparent px-2 text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:outline-none focus-visible:outline-none sm:text-[13px]"
           aria-label="GitHub Pull Request URL"
         />
         <button
@@ -195,6 +196,23 @@ onUnmounted(() => {
       >
         <FileUp class="h-4 w-4" aria-hidden="true" />
         <span class="hidden xl:inline">{{ store.t('importDiff') }}</span>
+      </button>
+
+      <!-- Visible Command Palette Button (makes Ctrl+K immediately discoverable) -->
+      <button
+        type="button"
+        :aria-label="`${store.t('cmdTrigger')} (Ctrl+K)`"
+        :title="`${store.t('cmdTrigger')} (Ctrl+K)`"
+        class="flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2 text-[12.5px] font-medium text-[var(--text-secondary)] transition-colors hover:border-[var(--border-strong)] hover:text-[var(--text-primary)] sm:px-2.5"
+        @click="store.isCommandPaletteOpen.value = true"
+      >
+        <Command class="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+        <span class="hidden 2xl:inline">{{ store.t('cmdTrigger') }}</span>
+        <kbd
+          class="hidden rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold leading-none text-[var(--text-muted)] sm:inline"
+        >
+          Ctrl K
+        </kbd>
       </button>
     </div>
 

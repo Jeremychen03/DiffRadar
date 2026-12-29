@@ -43,13 +43,17 @@ Plain `git diff` dumps alphabetical walls of text. You miss subtle AI shortcuts 
 
 **DiffRadar** fixes this in 3 seconds — completely offline and deterministic:
 
-- **Instant Impact Graph**: Maps `import` dependencies, test-coverage edges, and blast-radius heat across every changed file. Click any node to jump straight to its diff.
-- **Static AI & Security Risk Radar (Zero LLM Keys)**: Deterministic multi-language engine runs **24 rules across 6 risk domains** (Security/OWASP, Supply Chain & Agent Governance, Testing Integrity, AI Shortcuts, Breaking & Data Safety, Runtime Reliability) with a **0–100 Health Score (A–F)**.
+- **Instant Impact Graph**: Maps `import` dependencies, test-coverage edges, and blast-radius heat across every changed file. Includes **smart noise reduction** ("Focus connected / risky", auto-enabled on large >10-file PRs) and a floating **Node Inspector card** on hover/focus.
+- **Static AI & Security Risk Radar (Zero LLM Keys)**: Deterministic multi-language engine runs **24 rules across 6 risk domains** (Security/OWASP, Supply Chain & Agent Governance, Testing Integrity, AI Shortcuts, Breaking & Data Safety, Runtime Reliability) with a **0–100 Health Score (A–F)**, **6-domain filter pills**, and **compact collapsible inline risk strips** right inside the diff.
+- **IDE-Grade Visual Diff Workbench**:
+  - **Word-level intra-line diff highlighting** layered directly onto Shiki syntax tokens (Unified & Split views, Dark & Light themes).
+  - **4-edge resizable panes** (left file tree, right risk panel, `Graph + Diff` vertical split, and `Split` diff column seam) with double-click reset and `localStorage` persistence.
+  - **Adjustable code font size (`11px–20px`)**, **Word Wrap toggle**, **1-click copy path**, **Zen Mode panel collapse (`[` / `]`)**, **File "Mark viewed" (`v`) + review progress bar + auto-saved review drafts**, **Quick `All / Risky / Unviewed` filters**, **auto-collapsed lockfiles/generated files**, and a discoverable **`Ctrl+K` Command Palette**.
 - **1-Click "Export for Agent"**: Drop inline comments directly on diff lines, check/uncheck radar findings, and compile a token-efficient fix prompt for **Universal Markdown**, **Claude Code XML**, **Cursor / Windsurf**, or a **GitHub PR Health Summary**.
 - **Zero-Install Browser Mode + Local `npx` CLI**:
-  - Paste any public **GitHub PR, Commit, or Compare URL** (`vuejs/core#16910`, `owner/repo@sha`), drag-and-drop any `.diff`/`.patch` file onto the window, or share direct deep links (`?pr=vitejs/vite#24651`).
-  - Built-in **7-step Interactive Spotlight Guide** teaches GitHub beginners how PRs work and how to use every panel (reopen anytime via **Guide** or `?`).
-  - Run `npx diffradar` inside your local repo (`--staged`, `--base main`, `--ignore "*.snap"`, `--watch`, `--ci`) — automatically includes untracked new files created by AI agents!
+  - Paste any public **GitHub PR, Commit, or Compare URL** (`vuejs/core#16910`, `owner/repo@sha`), drag-and-drop any `.diff`/`.patch` file onto the window, copy in-app **CLI / CI setup snippets**, or share direct deep links (`?pr=vitejs/vite#24651`).
+  - Built-in **7-step Interactive Spotlight Guide** teaches GitHub beginners how PRs work and how to use every panel (auto-opens on first visit, reopen anytime via **Guide** or `?`).
+  - Run `npx diffradar` inside your local repo (`--staged`, `--base main`, `--ignore "*.snap"`, `--watch`, `--ci`) — automatically includes untracked new files created by AI agents, plus a manual **Refresh local diff** button!
 
 ---
 

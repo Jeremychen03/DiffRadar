@@ -2,6 +2,14 @@
 
 All notable changes to **DiffRadar** are documented in this file.
 
+## [0.3.1] - 2026-12-30
+
+### Added
+- **Visible `Ctrl K` Command Palette trigger button** in the TopBar plus a clickable `Ctrl+K` pill in the FileSidebar footer, making quick search & commands immediately discoverable for every user.
+
+### Fixed
+- **Composite search input focus ring alignment**: moved global `:focus-visible` into `@layer base` and added `focus-visible:outline-none` on inner inputs inside rounded search containers (`FileSidebar`, `TopBar`, `CommandPalette`) so keyboard focus shows a single crisp rounded ring instead of an overlapping inner rectangle.
+
 ## [0.3.0] - 2026-12-30
 
 ### Added

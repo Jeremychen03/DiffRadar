@@ -177,20 +177,23 @@ pre,
   transform: scale(0.98);
 }
 
-/* Global high-contrast keyboard focus indicator (WCAG 2.2 AA/AAA) */
-button,
-a,
-input,
-textarea,
-select,
-[role="button"],
-[tabindex] {
-  touch-action: manipulation;
-}
+/* Global high-contrast keyboard focus indicator inside @layer base so
+   Tailwind focus-visible:outline-none cleanly controls composite search inputs */
+@layer base {
+  button,
+  a,
+  input,
+  textarea,
+  select,
+  [role="button"],
+  [tabindex] {
+    touch-action: manipulation;
+  }
 
-:focus-visible {
-  outline: 2px solid var(--accent-solid);
-  outline-offset: 2px;
+  :focus-visible {
+    outline: 2px solid var(--accent-solid);
+    outline-offset: 2px;
+  }
 }
 
 /* Ensure touch / tablet devices can always see primary inline controls without hover */

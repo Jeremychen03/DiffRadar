@@ -66,7 +66,7 @@ function splitFilePath(fullPath: string): { name: string; dir: string } {
     <!-- Clean Search Box + Risky/Unviewed Filter Pills -->
     <div class="space-y-2 border-b border-[var(--border-subtle)] p-3">
       <div
-        class="flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 focus-within:border-[var(--accent-solid)] focus-within:ring-2 focus-within:ring-[var(--accent-solid)]/25"
+        class="flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 transition-colors focus-within:border-[var(--accent-solid)] focus-within:ring-2 focus-within:ring-[var(--accent-solid)]/30"
       >
         <Search class="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
         <input
@@ -74,7 +74,7 @@ function splitFilePath(fullPath: string): { name: string; dir: string } {
           type="text"
           :placeholder="store.t('searchFiles')"
           :aria-label="store.t('searchFiles')"
-          class="h-8.5 w-full bg-transparent px-2 text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none sm:text-[13px]"
+          class="h-8.5 w-full bg-transparent px-2 text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:outline-none focus-visible:outline-none sm:text-[13px]"
         />
       </div>
 
@@ -189,11 +189,19 @@ function splitFilePath(fullPath: string): { name: string; dir: string } {
       </div>
     </nav>
 
-    <!-- Bottom Shortcut Hint -->
+    <!-- Bottom Shortcut Hint + Clickable Ctrl+K Trigger -->
     <div
-      class="border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2 font-mono text-[11.5px] text-[var(--text-muted)]"
+      class="flex items-center justify-between gap-2 border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3 py-1.5 font-mono text-[11px] text-[var(--text-muted)]"
     >
-      {{ store.t('shortcutsHint') }}
+      <span class="truncate">{{ store.t('shortcutsHint') }}</span>
+      <button
+        type="button"
+        class="shrink-0 cursor-pointer rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 font-mono text-[10.5px] font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--accent-solid)] hover:text-[var(--text-primary)]"
+        :title="`${store.t('cmdTrigger')} (Ctrl+K)`"
+        @click="store.isCommandPaletteOpen.value = true"
+      >
+        Ctrl+K
+      </button>
     </div>
   </aside>
 </template>

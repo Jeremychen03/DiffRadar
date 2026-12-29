@@ -294,14 +294,14 @@ function handleKeyup(event: KeyboardEvent) {
         @keydown="handleKeydown"
         @keyup="handleKeyup"
       >
-        <div class="flex items-center border-b border-[var(--border-subtle)] px-4 py-3">
+        <div class="flex items-center border-b border-[var(--border-subtle)] px-4 py-3 transition-colors focus-within:border-[var(--accent-solid)]">
           <Search class="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
           <input
             v-model="query"
             type="text"
             :placeholder="store.t('cmdPlaceholder')"
             :aria-label="store.t('cmdPlaceholder')"
-            class="w-full bg-transparent px-3 text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none sm:text-[14px]"
+            class="w-full bg-transparent px-3 text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none focus:outline-none focus-visible:outline-none sm:text-[14px]"
           />
           <kbd
             class="shrink-0 rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 font-mono text-[11px] text-[var(--text-muted)]"
