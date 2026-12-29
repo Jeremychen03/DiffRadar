@@ -1,0 +1,268 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue'
+import {
+  AlertTriangle,
+  ArrowUpRight,
+  CheckCircle2,
+  MessageSquare,
+  ShieldAlert,
+  Trash2,
+} from 'lucide-vue-next'
+import type { RiskDomain, Severity } from '@diffradar/core'
+import { useRadarStore } from '../composables/useRadarStore'
+
+const store = useRadarStore()
+const activeTab = ref<'risks' | 'comments'>('risks')
+
+function domainLabel(domain: RiskDomain): string {
+  const map: Record<RiskDomain, string> = {
+    security: store.t('domainSecurity'),
+    'supply-chain': store.t('domainSupplyChain'),
+    testing: store.t('domainTesting'),
+    'ai-slop': store.t('domainAiSlop'),
+    breaking: store.t('domainBreaking'),
+    reliability: store.t('domainReliability'),
+  }
+  return map[domain]
+}
+
+function severityClass(sev: Severity): string {
+  if (sev === 'critical') return 'sev-critical'
+  if (sev === 'high') return 'sev-high'
+  if (sev === 'medium') return 'sev-medium'
+  return 'sev-low'
+}
+
+const severityFilters = computed<Array<{ key: Severity | 'all'; label: string; count: number }>>(() => [
+  { key: 'all', label: store.t('all'), count: store.report.value.findings.length },
+  { key: 'critical', label: store.t('critical'), count: store.report.value.summary.criticalCount },
+  { key: 'high', label: store.t('high'), count: store.report.value.summary.highCount },
+  { key: 'medium', label: store.t('medium'), count: store.report.value.summary.mediumCount },
+  { key: 'low', label: store.t('low'), count: store.report.value.summary.lowCount },
+])
+
+function shortFileName(path: string): string {
+  return path.split('/').pop() ?? path
+}
+
+function jumpTo(filePath: string, line: number | null) {
+  if (store.mainViewMode.value === 'graph') {
+    store.mainViewMode.value = 'diff'
+  }
+  store.selectFile(filePath, line)
+}
+</script>
+
+<template>
+  <aside
+    data-tour="risk-panel"
+    class="flex h-full w-full flex-col border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)] lg:w-[356px] lg:shrink-0 lg:border-t-0 lg:border-l"
+  >
+    <!-- Inspector Tabs -->
+    <div class="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 pt-2.5">
+      <h2 class="sr-only">{{ store.t('riskRadar') }}</h2>
+      <div class="flex gap-2" role="tablist">
+        <button
+          type="button"
+          class="flex cursor-pointer items-center gap-1.5 border-b-2 px-2.5 pb-2.5 text-[13px] font-semibold transition-colors"
+          :class="
+            activeTab === 'risks'
+              ? 'border-[var(--accent-solid)] text-[var(--text-primary)]'
+              : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+          "
+          @click="activeTab = 'risks'"
+        >
+          <ShieldAlert class="h-4 w-4" />
+          <span>{{ store.t('riskRadar') }}</span>
+          <span
+            class="rounded-md bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[var(--text-secondary)]"
+          >
+            {{ store.report.value.findings.length }}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          class="flex cursor-pointer items-center gap-1.5 border-b-2 px-2.5 pb-2.5 text-[13px] font-semibold transition-colors"
+          :class="
+            activeTab === 'comments'
+              ? 'border-[var(--accent-solid)] text-[var(--text-primary)]'
+              : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+          "
+          @click="activeTab = 'comments'"
+        >
+          <MessageSquare class="h-4 w-4" />
+          <span>{{ store.t('reviewNotes') }}</span>
+          <span
+            class="rounded-md bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[var(--text-secondary)]"
+          >
+            {{ store.comments.value.length }}
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <!-- RISK RADAR TAB -->
+    <template v-if="activeTab === 'risks'">
+      <!-- Compact Severity Filter & Prompt Selection Bar -->
+      <div class="space-y-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5">
+        <div class="flex flex-wrap gap-1.5">
+          <button
+            v-for="item in severityFilters"
+            :key="item.key"
+            type="button"
+            class="cursor-pointer rounded-md border px-2 py-0.5 text-[11.5px] font-semibold transition-colors"
+            :class="
+              store.activeSeverityFilter.value === item.key
+                ? item.key === 'all'
+                  ? 'border-[var(--border-strong)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
+                  : severityClass(item.key)
+                : 'border-[var(--border-subtle)] bg-[var(--bg-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            "
+            @click="store.activeSeverityFilter.value = item.key"
+          >
+            {{ item.label }}
+            <span class="ml-0.5 font-mono">{{ item.count }}</span>
+          </button>
+        </div>
+
+        <div
+          v-if="store.report.value.findings.length > 0"
+          class="flex items-center justify-between text-[12px] text-[var(--text-muted)]"
+        >
+          <span>
+            {{ store.selectedFindingIds.value.size }} / {{ store.report.value.findings.length }}
+            {{ store.t('addToPrompt') }}
+          </span>
+          <div class="flex items-center gap-3">
+            <button
+              type="button"
+              class="cursor-pointer font-semibold hover:underline"
+              style="color: var(--accent-soft-text)"
+              @click="store.selectAllFindings"
+            >
+              {{ store.t('selectAll') }}
+            </button>
+            <button
+              type="button"
+              class="cursor-pointer font-medium hover:text-[var(--text-primary)] hover:underline"
+              @click="store.clearSelectedFindings"
+            >
+              {{ store.t('clearSelection') }}
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex-1 space-y-2.5 overflow-y-auto p-3">
+        <div
+          v-if="store.filteredFindings.value.length === 0"
+          class="flex flex-col items-center justify-center gap-2.5 py-14 text-center text-[13px] text-[var(--text-muted)]"
+        >
+          <CheckCircle2 class="h-7 w-7" style="color: var(--accent-solid)" />
+          <p class="max-w-[240px] leading-relaxed">{{ store.t('noFindings') }}</p>
+        </div>
+
+        <article
+          v-for="finding in store.filteredFindings.value"
+          :key="finding.id"
+          class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 shadow-2xs transition-colors hover:border-[var(--border-strong)]"
+        >
+          <div class="flex items-start gap-2.5">
+            <input
+              type="checkbox"
+              :checked="store.selectedFindingIds.value.has(finding.id)"
+              class="mt-1 h-4 w-4 shrink-0 cursor-pointer accent-emerald-600"
+              :aria-label="`Include ${finding.id} in Agent Prompt`"
+              @change="store.toggleFindingSelection(finding.id)"
+            />
+
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span
+                    class="inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[11px] font-bold uppercase"
+                    :class="severityClass(finding.severity)"
+                  >
+                    <AlertTriangle class="h-3 w-3" />
+                    {{ finding.severity }}
+                  </span>
+                  <span
+                    class="rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)]"
+                  >
+                    {{ domainLabel(finding.domain) }}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  class="inline-flex cursor-pointer items-center gap-0.5 font-mono text-[11.5px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline"
+                  @click="jumpTo(finding.filePath, finding.line)"
+                >
+                  <span>{{ shortFileName(finding.filePath) }}{{ finding.line ? `:${finding.line}` : '' }}</span>
+                  <ArrowUpRight class="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <h3 class="mt-2 text-[13px] font-semibold leading-snug text-[var(--text-primary)]">
+                {{ store.locale.value === 'zh' ? finding.titleZh : finding.title }}
+              </h3>
+
+              <p class="mt-1.5 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
+                {{ store.locale.value === 'zh' ? finding.suggestionZh : finding.suggestion }}
+              </p>
+
+              <div
+                v-if="finding.snippet"
+                class="mt-2 truncate rounded-md border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 py-1.5 font-mono text-[11.5px] text-[var(--text-secondary)]"
+                :title="finding.snippet"
+              >
+                {{ finding.snippet }}
+              </div>
+            </div>
+          </div>
+        </article>
+      </div>
+    </template>
+
+    <!-- REVIEW COMMENTS TAB -->
+    <div v-else class="flex-1 space-y-2.5 overflow-y-auto p-3">
+      <div
+        v-if="store.comments.value.length === 0"
+        class="flex flex-col items-center justify-center gap-2.5 py-14 text-center text-[13px] text-[var(--text-muted)]"
+      >
+        <MessageSquare class="h-6 w-6 opacity-70" />
+        <p class="max-w-[250px] leading-relaxed">{{ store.t('noComments') }}</p>
+      </div>
+
+      <article
+        v-for="comment in store.comments.value"
+        :key="comment.id"
+        class="rounded-xl border border-[var(--accent-soft-border)] bg-[var(--bg-surface)] p-3.5"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <button
+            type="button"
+            class="inline-flex cursor-pointer items-center gap-1 font-mono text-[12px] font-semibold hover:underline"
+            style="color: var(--accent-soft-text)"
+            @click="jumpTo(comment.filePath, comment.line)"
+          >
+            <span>{{ shortFileName(comment.filePath) }}{{ comment.line ? `:${comment.line}` : '' }}</span>
+            <ArrowUpRight class="h-3.5 w-3.5" />
+          </button>
+
+          <button
+            type="button"
+            class="cursor-pointer text-[var(--text-muted)] hover:text-[var(--sev-critical-text)]"
+            aria-label="Remove comment"
+            @click="store.removeComment(comment.id)"
+          >
+            <Trash2 class="h-4 w-4" />
+          </button>
+        </div>
+
+        <p class="mt-2 text-[13px] leading-relaxed text-[var(--text-primary)]">{{ comment.body }}</p>
+      </article>
+    </div>
+  </aside>
+</template>

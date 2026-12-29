@@ -1,0 +1,52 @@
+{
+  "name": "@diffradar/core",
+  "version": "0.1.0",
+  "description": "Zero-dependency Git diff parser, 24-rule static security & AI risk radar, impact graph builder, and agent prompt compiler",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "keywords": [
+    "git",
+    "diff",
+    "code-review",
+    "ai-agent",
+    "static-analysis",
+    "security",
+    "pull-request",
+    "impact-graph"
+  ],
+  "author": "Chen Jiayu (Jeremychen03)",
+  "homepage": "https://jeremychen03.github.io/DiffRadar/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Jeremychen03/DiffRadar.git",
+    "directory": "packages/core"
+  },
+  "bugs": {
+    "url": "https://github.com/Jeremychen03/DiffRadar/issues"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  },
+  "license": "MIT"
+}

@@ -1,0 +1,52 @@
+{
+  "name": "diffradar",
+  "version": "0.1.0",
+  "description": "Local CLI, live watch workbench, and CI static AI risk gate for DiffRadar",
+  "type": "module",
+  "bin": {
+    "diffradar": "./dist/index.js"
+  },
+  "files": [
+    "dist",
+    "public",
+    "README.md"
+  ],
+  "keywords": [
+    "diffradar",
+    "git-diff",
+    "code-review",
+    "claude-code",
+    "cursor",
+    "ai-agent",
+    "security-scanner",
+    "cli"
+  ],
+  "author": "Chen Jiayu (Jeremychen03)",
+  "homepage": "https://jeremychen03.github.io/DiffRadar/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Jeremychen03/DiffRadar.git",
+    "directory": "packages/cli"
+  },
+  "bugs": {
+    "url": "https://github.com/Jeremychen03/DiffRadar/issues"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-web.mjs",
+    "start": "node ./dist/index.js",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@diffradar/core": "^0.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.2",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  },
+  "license": "MIT"
+}

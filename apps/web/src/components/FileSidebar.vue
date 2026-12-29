@@ -1,0 +1,155 @@
+<script setup lang="ts">
+import { computed } from 'vue'
+import { Filter, Search } from 'lucide-vue-next'
+import type { DiffFile, FileCategory, Severity } from '@diffradar/core'
+import { useRadarStore } from '../composables/useRadarStore'
+
+const store = useRadarStore()
+
+const CATEGORY_ORDER: FileCategory[] = ['core', 'api', 'ui', 'config', 'test', 'docs', 'other']
+
+const categoryLabels = computed<Record<FileCategory, string>>(() => ({
+  core: store.t('catCore'),
+  api: store.t('catApi'),
+  ui: store.t('catUi'),
+  test: store.t('catTest'),
+  config: store.t('catConfig'),
+  docs: store.t('catDocs'),
+  other: store.t('catOther'),
+}))
+
+const groupedFiles = computed(() => {
+  const groups: Array<{ category: FileCategory; label: string; files: DiffFile[] }> = []
+  for (const cat of CATEGORY_ORDER) {
+    const matched = store.filteredFiles.value.filter((f) => f.category === cat)
+    if (matched.length > 0) {
+      groups.push({ category: cat, label: categoryLabels.value[cat], files: matched })
+    }
+  }
+  return groups
+})
+
+function severityClass(sev: Severity | null): string {
+  if (sev === 'critical') return 'sev-critical'
+  if (sev === 'high') return 'sev-high'
+  if (sev === 'medium') return 'sev-medium'
+  if (sev === 'low') return 'sev-low'
+  return ''
+}
+
+function statusMeta(status: DiffFile['status']): { char: string; color: string } {
+  if (status === 'added') return { char: 'A', color: 'var(--diff-add-text)' }
+  if (status === 'deleted') return { char: 'D', color: 'var(--diff-del-text)' }
+  if (status === 'renamed') return { char: 'R', color: 'var(--sev-medium-text)' }
+  return { char: 'M', color: 'var(--sev-high-text)' }
+}
+
+function splitFilePath(fullPath: string): { name: string; dir: string } {
+  const parts = fullPath.split('/')
+  const name = parts.pop() ?? fullPath
+  return { name, dir: parts.join('/') }
+}
+</script>
+
+<template>
+  <aside
+    data-tour="file-sidebar"
+    class="flex max-h-[260px] w-full shrink-0 flex-col border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:h-full lg:max-h-none lg:w-[272px] lg:border-r lg:border-b-0"
+  >
+    <!-- Clean Search Box -->
+    <div class="border-b border-[var(--border-subtle)] p-3">
+      <div
+        class="flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 focus-within:border-[var(--accent-solid)] focus-within:ring-2 focus-within:ring-[var(--accent-solid)]/25"
+      >
+        <Search class="h-3.5 w-3.5 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+        <input
+          v-model="store.searchQuery.value"
+          type="text"
+          :placeholder="store.t('searchFiles')"
+          :aria-label="store.t('searchFiles')"
+          class="h-8.5 w-full bg-transparent px-2 text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none sm:text-[13px]"
+        />
+      </div>
+    </div>
+
+    <!-- Clean Grouped File List -->
+    <nav aria-label="Changed files" class="flex-1 overflow-y-auto px-2.5 py-3">
+      <div
+        v-if="groupedFiles.length === 0"
+        class="flex flex-col items-center justify-center gap-2 py-12 text-center text-[13px] text-[var(--text-muted)]"
+      >
+        <Filter class="h-4 w-4 opacity-70" />
+        <span>No matching files</span>
+      </div>
+
+      <div v-for="group in groupedFiles" :key="group.category" class="mb-4 last:mb-0">
+        <div
+          class="mb-1.5 flex items-center justify-between px-2.5 text-[11px] font-bold tracking-wider uppercase text-[var(--text-muted)]"
+        >
+          <span>{{ group.label }}</span>
+          <span class="font-mono">{{ group.files.length }}</span>
+        </div>
+
+        <ul class="space-y-1">
+          <li v-for="file in group.files" :key="file.path">
+            <button
+              type="button"
+              class="relative flex w-full cursor-pointer flex-col rounded-lg border px-3 py-2.5 text-left transition-colors"
+              :class="
+                store.selectedFilePath.value === file.path
+                  ? 'border-[var(--border-strong)] bg-[var(--bg-elevated)]'
+                  : 'border-transparent hover:bg-[var(--bg-subtle)]'
+              "
+              @click="store.selectFile(file.path, null)"
+            >
+              <!-- Crisp left active indicator bar -->
+              <span
+                v-if="store.selectedFilePath.value === file.path"
+                class="absolute top-2 bottom-2 left-0 w-[3px] rounded-r"
+                style="background-color: var(--accent-solid)"
+              />
+
+              <div class="flex items-center justify-between gap-2">
+                <div class="flex min-w-0 items-center gap-2">
+                  <span
+                    class="font-mono text-[11px] font-bold"
+                    :style="{ color: statusMeta(file.status).color }"
+                  >
+                    {{ statusMeta(file.status).char }}
+                  </span>
+                  <span class="truncate font-mono text-[13px] font-semibold text-[var(--text-primary)]">
+                    {{ splitFilePath(file.path).name }}
+                  </span>
+                </div>
+
+                <span
+                  v-if="file.findingsCount > 0"
+                  class="shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold leading-none"
+                  :class="severityClass(file.maxSeverity)"
+                >
+                  {{ file.findingsCount }}
+                </span>
+              </div>
+
+              <div class="mt-1 flex items-center justify-between gap-2 font-mono text-[11.5px] text-[var(--text-muted)]">
+                <span class="truncate">{{ splitFilePath(file.path).dir || '.' }}</span>
+                <span class="shrink-0 font-medium">
+                  <span style="color: var(--diff-add-text)">+{{ file.additions }}</span>
+                  <span class="mx-1 opacity-40">/</span>
+                  <span style="color: var(--diff-del-text)">-{{ file.deletions }}</span>
+                </span>
+              </div>
+            </button>
+          </li>
+        </ul>
+      </div>
+    </nav>
+
+    <!-- Bottom Shortcut Hint -->
+    <div
+      class="border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-3.5 py-2 font-mono text-[11.5px] text-[var(--text-muted)]"
+    >
+      {{ store.t('shortcutsHint') }}
+    </div>
+  </aside>
+</template>

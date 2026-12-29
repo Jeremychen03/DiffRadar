@@ -1,0 +1,40 @@
+import { describe, expect, it } from 'vitest'
+import { analyzeDiff } from '../src/analyzer.js'
+import { buildAgentPrompt, estimateTokens } from '../src/prompt-builder.js'
+import { SAMPLE_PRESETS } from '../src/samples.js'
+
+describe('buildAgentPrompt', () => {
+  const report = analyzeDiff(SAMPLE_PRESETS[0]!.rawDiff, SAMPLE_PRESETS[0]!.meta)
+  const comments = [
+    {
+      id: 'C-1',
+      filePath: 'src/auth/token.ts',
+      line: 16,
+      tag: 'security' as const,
+      body: 'Remove fallback hardcoded key and throw if JWT_SECRET is missing.',
+      createdAt: Date.now(),
+    },
+  ]
+
+  it('builds concise Markdown prompt with reviewer comments prioritized first', () => {
+    const prompt = buildAgentPrompt(report, comments, { target: 'universal', locale: 'en' })
+    expect(prompt).toContain('Reviewer Inline Comments')
+    expect(prompt).toContain('src/auth/token.ts:16')
+    expect(prompt).toContain('Static Risk Radar Findings')
+    expect(estimateTokens(prompt)).toBeGreaterThan(30)
+  })
+
+  it('builds well-formed XML prompt for Claude Code', () => {
+    const xml = buildAgentPrompt(report, comments, { target: 'claude-code', locale: 'zh' })
+    expect(xml).toContain('<diffradar_review')
+    expect(xml).toContain('<review_comments>')
+    expect(xml).toContain('<risk_findings>')
+    expect(xml).toContain('</diffradar_review>')
+  })
+
+  it('builds GitHub PR summary Markdown table', () => {
+    const md = buildAgentPrompt(report, comments, { target: 'github-pr', locale: 'en' })
+    expect(md).toContain('### DiffRadar Pull Request Health Report')
+    expect(md).toContain('| Health Score |')
+  })
+})

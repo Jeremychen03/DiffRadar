@@ -1,0 +1,244 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --font-sans: 'IBM Plex Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+
+  /* Crisp Swiss Light Mode — High-Contrast Paper & Obsidian Ink */
+  --bg-canvas: #f3f4f6;
+  --bg-surface: #ffffff;
+  --bg-subtle: #f9fafb;
+  --bg-elevated: #eceef2;
+  --bg-hover: #e5e7eb;
+
+  --border-subtle: #d8dce3;
+  --border-strong: #9ca3af;
+
+  --text-primary: #09090b;
+  --text-secondary: #27272a;
+  --text-muted: #52525b;
+
+  /* Primary Brand CTA */
+  --accent-solid: #059669;
+  --accent-solid-hover: #047857;
+  --accent-solid-text: #ffffff;
+  --accent-soft-bg: #dcfce7;
+  --accent-soft-border: #86efac;
+  --accent-soft-text: #065f46;
+
+  /* Semantic Risk Tokens (WCAG AAA contrast on white) */
+  --sev-critical-bg: #fef2f2;
+  --sev-critical-border: #fca5a5;
+  --sev-critical-text: #b91c1c;
+  --sev-critical-dot: #dc2626;
+
+  --sev-high-bg: #fffbeb;
+  --sev-high-border: #fcd34d;
+  --sev-high-text: #b45309;
+  --sev-high-dot: #d97706;
+
+  --sev-medium-bg: #f0f9ff;
+  --sev-medium-border: #7dd3fc;
+  --sev-medium-text: #0369a1;
+  --sev-medium-dot: #0284c7;
+
+  --sev-low-bg: #f4f4f5;
+  --sev-low-border: #d4d4d8;
+  --sev-low-text: #3f3f46;
+  --sev-low-dot: #71717a;
+
+  /* Crisp GitHub-Grade Diff Tints (Light) */
+  --diff-add-bg: #e6ffec;
+  --diff-add-gutter: #ccffd8;
+  --diff-add-text: #116329;
+  --diff-del-bg: #ffebe9;
+  --diff-del-gutter: #ffd7d5;
+  --diff-del-text: #cf222e;
+}
+
+.dark {
+  /* Crisp Carbon Dark Mode — Pure Zinc Black & High-Contrast White */
+  --bg-canvas: #09090b;
+  --bg-surface: #111114;
+  --bg-subtle: #16161b;
+  --bg-elevated: #1c1c22;
+  --bg-hover: #26262e;
+
+  --border-subtle: #27272f;
+  --border-strong: #42424d;
+
+  --text-primary: #fafafa;
+  --text-secondary: #e4e4e7;
+  --text-muted: #a1a1aa;
+
+  /* Primary Brand CTA */
+  --accent-solid: #10b981;
+  --accent-solid-hover: #34d399;
+  --accent-solid-text: #052e16;
+  --accent-soft-bg: rgba(16, 185, 129, 0.16);
+  --accent-soft-border: rgba(52, 211, 153, 0.45);
+  --accent-soft-text: #6ee7b7;
+
+  /* Semantic Risk Tokens (Luminous high-contrast on dark charcoal) */
+  --sev-critical-bg: rgba(220, 38, 38, 0.16);
+  --sev-critical-border: rgba(248, 113, 113, 0.5);
+  --sev-critical-text: #fca5a5;
+  --sev-critical-dot: #f87171;
+
+  --sev-high-bg: rgba(217, 119, 6, 0.16);
+  --sev-high-border: rgba(251, 191, 36, 0.5);
+  --sev-high-text: #fcd34d;
+  --sev-high-dot: #fbbf24;
+
+  --sev-medium-bg: rgba(2, 132, 199, 0.18);
+  --sev-medium-border: rgba(56, 189, 248, 0.5);
+  --sev-medium-text: #7dd3fc;
+  --sev-medium-dot: #38bdf8;
+
+  --sev-low-bg: rgba(113, 113, 122, 0.2);
+  --sev-low-border: rgba(161, 161, 170, 0.45);
+  --sev-low-text: #e4e4e7;
+  --sev-low-dot: #a1a1aa;
+
+  /* Crisp Diff Tints (Dark) */
+  --diff-add-bg: rgba(22, 163, 74, 0.18);
+  --diff-add-gutter: rgba(22, 163, 74, 0.32);
+  --diff-add-text: #4ade80;
+  --diff-del-bg: rgba(225, 29, 72, 0.19);
+  --diff-del-gutter: rgba(225, 29, 72, 0.33);
+  --diff-del-text: #fb7185;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+}
+
+code,
+pre,
+.font-mono {
+  font-family: var(--font-mono);
+}
+
+/* Semantic badge utility classes (100% theme-aware contrast) */
+.sev-critical {
+  background-color: var(--sev-critical-bg);
+  border-color: var(--sev-critical-border);
+  color: var(--sev-critical-text);
+}
+
+.sev-high {
+  background-color: var(--sev-high-bg);
+  border-color: var(--sev-high-border);
+  color: var(--sev-high-text);
+}
+
+.sev-medium {
+  background-color: var(--sev-medium-bg);
+  border-color: var(--sev-medium-border);
+  color: var(--sev-medium-text);
+}
+
+.sev-low {
+  background-color: var(--sev-low-bg);
+  border-color: var(--sev-low-border);
+  color: var(--sev-low-text);
+}
+
+.accent-pill {
+  background-color: var(--accent-soft-bg);
+  border-color: var(--accent-soft-border);
+  color: var(--accent-soft-text);
+}
+
+.btn-primary {
+  background-color: var(--accent-solid);
+  color: var(--accent-solid-text);
+  transition: background-color 150ms ease, transform 100ms ease;
+}
+
+.btn-primary:hover {
+  background-color: var(--accent-solid-hover);
+}
+
+.btn-primary:active {
+  transform: scale(0.98);
+}
+
+/* Global high-contrast keyboard focus indicator (WCAG 2.2 AA/AAA) */
+button,
+a,
+input,
+textarea,
+select,
+[role="button"],
+[tabindex] {
+  touch-action: manipulation;
+}
+
+:focus-visible {
+  outline: 2px solid var(--accent-solid);
+  outline-offset: 2px;
+}
+
+/* Ensure touch / tablet devices can always see primary inline controls without hover */
+@media (hover: none) {
+  .touch-visible {
+    opacity: 0.85 !important;
+  }
+}
+
+/* Crisp custom scrollbars */
+::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border-radius: 9999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+/* Shiki token reset inside diff table rows */
+.shiki-inline pre {
+  margin: 0 !important;
+  padding: 0 !important;
+  background: transparent !important;
+  display: inline !important;
+}
+
+.shiki-inline code {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  line-height: 1.7;
+  white-space: pre;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "name": "diffradar-monorepo",
+  "private": true,
+  "version": "0.1.0",
+  "description": "X-ray visual code review, impact graph, and static AI risk radar for Git diffs and GitHub PRs",
+  "workspaces": [
+    "packages/*",
+    "apps/*"
+  ],
+  "scripts": {
+    "dev": "npm run dev --workspace=@diffradar/web",
+    "build": "npm run build --workspace=@diffradar/core && npm run build --workspace=@diffradar/web && npm run build --workspace=diffradar",
+    "test": "npm run test --workspace=@diffradar/core && npm run test --workspace=diffradar",
+    "typecheck": "npm run typecheck --workspace=@diffradar/core && npm run typecheck --workspace=@diffradar/web && npm run typecheck --workspace=diffradar",
+    "cli": "npm run start --workspace=diffradar --"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "license": "MIT"
+}

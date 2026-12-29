@@ -1,0 +1,631 @@
+<script setup lang="ts">
+import { computed, nextTick, ref, watch } from 'vue'
+import {
+  AlertTriangle,
+  Check,
+  Columns2,
+  MessageSquarePlus,
+  Plus,
+  Rows3,
+  ShieldAlert,
+  Trash2,
+} from 'lucide-vue-next'
+import type { CommentTag, DiffLine, RiskFinding, Severity } from '@diffradar/core'
+import { useRadarStore } from '../composables/useRadarStore'
+import { escapeHtml, highlightLines } from '../utils/highlighter'
+
+const store = useRadarStore()
+const scrollContainer = ref<HTMLElement | null>(null)
+
+const highlightedMap = ref<Record<string, string>>({})
+const composerTarget = ref<{ filePath: string; line: number; key: string } | null>(null)
+const composerTag = ref<CommentTag>('fix-bug')
+const composerBody = ref('')
+
+const file = computed(() => store.selectedFile.value)
+
+const findingsForFile = computed(() => {
+  if (!file.value) return []
+  return store.report.value.findings.filter((f) => f.filePath === file.value!.path)
+})
+
+const findingsByNewLine = computed(() => {
+  const map = new Map<number, RiskFinding[]>()
+  for (const f of findingsForFile.value) {
+    const lineNum = f.line ?? 0
+    const list = map.get(lineNum) ?? []
+    list.push(f)
+    map.set(lineNum, list)
+  }
+  return map
+})
+
+const fileLevelFindings = computed(() => {
+  if (!file.value) return []
+  const renderedNewLines = new Set<number>()
+  for (const h of file.value.hunks) {
+    for (const l of h.lines) {
+      if (l.newLine !== null) renderedNewLines.add(l.newLine)
+    }
+  }
+  return findingsForFile.value.filter((f) => !f.line || !renderedNewLines.has(f.line))
+})
+
+const commentsForFile = computed(() => {
+  if (!file.value) return []
+  return store.comments.value.filter((c) => c.filePath === file.value!.path)
+})
+
+const commentsByLine = computed(() => {
+  const map = new Map<number, typeof commentsForFile.value>()
+  for (const c of commentsForFile.value) {
+    if (!c.line) continue
+    const list = map.get(c.line) ?? []
+    list.push(c)
+    map.set(c.line, list)
+  }
+  return map
+})
+
+watch(
+  [file, () => store.isDark.value],
+  async ([currentFile, dark]) => {
+    composerTarget.value = null
+    if (!currentFile || currentFile.isBinary || currentFile.hunks.length === 0) {
+      highlightedMap.value = {}
+      return
+    }
+
+    const keys: string[] = []
+    const rawLines: string[] = []
+    currentFile.hunks.forEach((hunk, hIdx) => {
+      hunk.lines.forEach((line, lIdx) => {
+        keys.push(`${hIdx}:${lIdx}`)
+        rawLines.push(line.content)
+      })
+    })
+
+    const immediate: Record<string, string> = {}
+    keys.forEach((k, idx) => {
+      immediate[k] = escapeHtml(rawLines[idx] ?? '')
+    })
+    highlightedMap.value = immediate
+
+    try {
+      // Cap Shiki tokenization at 600 lines to preserve 60fps main-thread budget on giant diffs
+      const MAX_HIGHLIGHT_LINES = 600
+      const slice = rawLines.length > MAX_HIGHLIGHT_LINES ? rawLines.slice(0, MAX_HIGHLIGHT_LINES) : rawLines
+      const styled = await highlightLines(slice, currentFile.language, dark)
+      if (file.value?.path !== currentFile.path || store.isDark.value !== dark) return
+      const nextMap: Record<string, string> = { ...immediate }
+      styled.forEach((html, idx) => {
+        const key = keys[idx]
+        if (key) nextMap[key] = html
+      })
+      highlightedMap.value = nextMap
+    } catch {
+      // Keep escaped plain text fallback
+    }
+  },
+  { immediate: true },
+)
+
+watch(
+  [() => store.highlightLine.value, () => store.selectedFilePath.value],
+  async ([targetLine]) => {
+    if (!targetLine) return
+    await nextTick()
+    const el = scrollContainer.value?.querySelector(`[data-new-line="${targetLine}"]`)
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+  },
+)
+
+interface SplitRow {
+  key: string
+  left: DiffLine | null
+  leftKey: string | null
+  right: DiffLine | null
+  rightKey: string | null
+}
+
+function buildSplitRows(hunkIdx: number, lines: DiffLine[]): SplitRow[] {
+  const rows: SplitRow[] = []
+  let i = 0
+  while (i < lines.length) {
+    const cur = lines[i]!
+    if (cur.type === 'context') {
+      const k = `${hunkIdx}:${i}`
+      rows.push({ key: k, left: cur, leftKey: k, right: cur, rightKey: k })
+      i++
+      continue
+    }
+
+    const dels: Array<{ line: DiffLine; key: string }> = []
+    const adds: Array<{ line: DiffLine; key: string }> = []
+
+    while (i < lines.length && lines[i]!.type === 'del') {
+      dels.push({ line: lines[i]!, key: `${hunkIdx}:${i}` })
+      i++
+    }
+    while (i < lines.length && lines[i]!.type === 'add') {
+      adds.push({ line: lines[i]!, key: `${hunkIdx}:${i}` })
+      i++
+    }
+
+    const maxLen = Math.max(dels.length, adds.length)
+    for (let j = 0; j < maxLen; j++) {
+      const d = dels[j] ?? null
+      const a = adds[j] ?? null
+      rows.push({
+        key: `${hunkIdx}:pair:${i}:${j}`,
+        left: d?.line ?? null,
+        leftKey: d?.key ?? null,
+        right: a?.line ?? null,
+        rightKey: a?.key ?? null,
+      })
+    }
+  }
+  return rows
+}
+
+const tagOptions = computed<Array<{ value: CommentTag; label: string }>>(() => [
+  { value: 'fix-bug', label: store.t('tagFixBug') },
+  { value: 'fix-type', label: store.t('tagFixType') },
+  { value: 'security', label: store.t('tagSecurity') },
+  { value: 'add-test', label: store.t('tagAddTest') },
+  { value: 'simplify', label: store.t('tagSimplify') },
+  { value: 'note', label: store.t('tagNote') },
+])
+
+function openComposer(lineNum: number | null, key: string, prefill?: string, tag: CommentTag = 'fix-bug') {
+  if (!file.value) return
+  composerTarget.value = { filePath: file.value.path, line: lineNum ?? 1, key }
+  composerTag.value = tag
+  composerBody.value = prefill ?? ''
+}
+
+function submitComment() {
+  if (!composerTarget.value || !composerBody.value.trim()) return
+  store.addComment({
+    filePath: composerTarget.value.filePath,
+    line: composerTarget.value.line,
+    tag: composerTag.value,
+    body: composerBody.value,
+  })
+  composerTarget.value = null
+  composerBody.value = ''
+}
+
+function handleComposerKeydown(event: KeyboardEvent) {
+  if (event.key !== 'Enter' || (!event.metaKey && !event.ctrlKey)) return
+  event.preventDefault()
+  if (event.isComposing || event.keyCode === 229) return
+  submitComment()
+}
+
+function severityClass(sev: Severity): string {
+  if (sev === 'critical') return 'sev-critical'
+  if (sev === 'high') return 'sev-high'
+  if (sev === 'medium') return 'sev-medium'
+  return 'sev-low'
+}
+</script>
+
+<template>
+  <section class="flex h-full min-w-0 flex-1 flex-col bg-[var(--bg-surface)]">
+    <!-- File Sticky Header -->
+    <div
+      v-if="file"
+      class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-2.5"
+    >
+      <div class="flex min-w-0 items-center gap-2.5">
+        <span class="truncate font-mono text-[13.5px] font-semibold text-[var(--text-primary)]">
+          {{ file.path }}
+        </span>
+        <span
+          class="shrink-0 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[11px] font-medium uppercase text-[var(--text-muted)]"
+        >
+          {{ file.language }}
+        </span>
+        <span class="shrink-0 font-mono text-[12.5px] font-semibold">
+          <span style="color: var(--diff-add-text)">+{{ file.additions }}</span>
+          <span class="mx-1 text-[var(--text-muted)]">/</span>
+          <span style="color: var(--diff-del-text)">-{{ file.deletions }}</span>
+        </span>
+      </div>
+
+      <div class="flex shrink-0 items-center">
+        <div class="inline-flex rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5">
+          <button
+            type="button"
+            class="flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors"
+            :class="
+              store.diffLayoutMode.value === 'unified'
+                ? 'bg-[var(--bg-elevated)] font-semibold text-[var(--text-primary)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            "
+            @click="store.diffLayoutMode.value = 'unified'"
+          >
+            <Rows3 class="h-3.5 w-3.5" />
+            <span>{{ store.t('unified') }}</span>
+          </button>
+          <button
+            type="button"
+            class="flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-medium transition-colors"
+            :class="
+              store.diffLayoutMode.value === 'split'
+                ? 'bg-[var(--bg-elevated)] font-semibold text-[var(--text-primary)]'
+                : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+            "
+            @click="store.diffLayoutMode.value = 'split'"
+          >
+            <Columns2 class="h-3.5 w-3.5" />
+            <span>{{ store.t('split') }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Diff Scroll Body -->
+    <div ref="scrollContainer" class="flex-1 overflow-auto bg-[var(--bg-surface)]">
+      <div v-if="!file" class="p-10 text-center text-[13px] text-[var(--text-muted)]">
+        Select a file to inspect its diff.
+      </div>
+
+      <template v-else>
+        <!-- File-level Risk Banners -->
+        <div
+          v-if="fileLevelFindings.length > 0"
+          class="space-y-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3.5"
+        >
+          <div
+            v-for="finding in fileLevelFindings"
+            :key="finding.id"
+            class="flex flex-wrap items-start justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-[13px]"
+            :class="severityClass(finding.severity)"
+          >
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-2 font-semibold">
+                <ShieldAlert v-if="finding.severity === 'critical'" class="h-4 w-4 shrink-0" />
+                <AlertTriangle v-else class="h-4 w-4 shrink-0" />
+                <span class="font-mono text-[11px] font-bold uppercase">[{{ finding.severity }}]</span>
+                <span>{{ store.locale.value === 'zh' ? finding.titleZh : finding.title }}</span>
+              </div>
+              <p class="mt-1 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
+                {{ store.locale.value === 'zh' ? finding.suggestionZh : finding.suggestion }}
+              </p>
+            </div>
+            <button
+              type="button"
+              class="flex shrink-0 cursor-pointer items-center gap-1 rounded-md border border-current/35 bg-[var(--bg-surface)]/70 px-2.5 py-1 text-[12px] font-semibold hover:bg-[var(--bg-surface)]"
+              @click="store.toggleFindingSelection(finding.id)"
+            >
+              <Check v-if="store.selectedFindingIds.value.has(finding.id)" class="h-3.5 w-3.5" />
+              <span>
+                {{
+                  store.selectedFindingIds.value.has(finding.id)
+                    ? store.t('addToPrompt')
+                    : store.t('excludedFromPrompt')
+                }}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <div v-if="file.isBinary" class="p-10 text-center text-[13px] text-[var(--text-muted)]">
+          {{ store.t('binaryFile') }}
+        </div>
+        <div v-else-if="file.hunks.length === 0" class="p-10 text-center text-[13px] text-[var(--text-muted)]">
+          {{ store.t('emptyDiff') }}
+        </div>
+
+        <!-- UNIFIED MODE -->
+        <div v-else-if="store.diffLayoutMode.value === 'unified'" class="pb-16">
+          <div v-for="(hunk, hIdx) in file.hunks" :key="hIdx" class="border-b border-[var(--border-subtle)]">
+            <div
+              class="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-1.5 font-mono text-[12px] font-medium text-[var(--text-muted)]"
+            >
+              {{ hunk.header }}
+            </div>
+
+            <div class="font-mono text-[13.5px] leading-[1.75]">
+              <template v-for="(line, lIdx) in hunk.lines" :key="`${hIdx}:${lIdx}`">
+                <!-- Single Diff Line -->
+                <div
+                  :data-new-line="line.newLine ?? undefined"
+                  class="group flex items-stretch"
+                  :style="{
+                    backgroundColor:
+                      line.type === 'add'
+                        ? 'var(--diff-add-bg)'
+                        : line.type === 'del'
+                          ? 'var(--diff-del-bg)'
+                          : 'transparent',
+                  }"
+                  :class="
+                    store.highlightLine.value && line.newLine === store.highlightLine.value
+                      ? 'ring-2 ring-inset ring-[var(--accent-solid)]'
+                      : ''
+                  "
+                >
+                  <!-- Action Gutter (+ Comment, WCAG 24x24px target & touch visible) -->
+                  <div class="flex w-8 shrink-0 items-center justify-center">
+                    <button
+                      v-if="line.newLine !== null"
+                      type="button"
+                      class="btn-primary touch-visible flex h-[24px] w-[24px] cursor-pointer items-center justify-center rounded opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+                      :title="store.t('addComment')"
+                      :aria-label="`${store.t('addComment')} L${line.newLine}`"
+                      @click="openComposer(line.newLine, `${hIdx}:${lIdx}`)"
+                    >
+                      <Plus class="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+
+                  <!-- Old & New Line Numbers -->
+                  <div
+                    class="w-11 shrink-0 select-none pr-2.5 text-right text-[12px] text-[var(--text-muted)]"
+                    :style="{
+                      backgroundColor: line.type === 'del' ? 'var(--diff-del-gutter)' : 'transparent',
+                    }"
+                  >
+                    {{ line.oldLine ?? '' }}
+                  </div>
+                  <div
+                    class="w-11 shrink-0 select-none border-r border-[var(--border-subtle)] pr-2.5 text-right text-[12px] text-[var(--text-muted)]"
+                    :style="{
+                      backgroundColor: line.type === 'add' ? 'var(--diff-add-gutter)' : 'transparent',
+                    }"
+                  >
+                    {{ line.newLine ?? '' }}
+                  </div>
+
+                  <!-- Sign -->
+                  <div
+                    class="w-6 shrink-0 select-none text-center font-bold"
+                    :style="{
+                      color:
+                        line.type === 'add'
+                          ? 'var(--diff-add-text)'
+                          : line.type === 'del'
+                            ? 'var(--diff-del-text)'
+                            : 'transparent',
+                    }"
+                  >
+                    {{ line.type === 'add' ? '+' : line.type === 'del' ? '-' : ' ' }}
+                  </div>
+
+                  <!-- Syntax Highlighted Code -->
+                  <div
+                    class="shiki-inline min-w-0 flex-1 pr-5 whitespace-pre-wrap break-words"
+                    v-html="highlightedMap[`${hIdx}:${lIdx}`] ?? escapeHtml(line.content)"
+                  />
+                </div>
+
+                <!-- Inline Risk Radar Alerts attached to this exact newLine -->
+                <div
+                  v-if="line.type === 'add' && line.newLine && findingsByNewLine.get(line.newLine)?.length"
+                  class="space-y-2 border-y border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-12 py-3 font-sans"
+                >
+                  <div
+                    v-for="finding in findingsByNewLine.get(line.newLine)"
+                    :key="finding.id"
+                    class="flex flex-wrap items-start justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-[13px]"
+                    :class="severityClass(finding.severity)"
+                  >
+                    <div class="min-w-0 flex-1">
+                      <div class="flex items-center gap-2 font-semibold">
+                        <ShieldAlert v-if="finding.severity === 'critical'" class="h-4 w-4 shrink-0" />
+                        <AlertTriangle v-else class="h-4 w-4 shrink-0" />
+                        <span class="font-mono text-[11px] font-bold uppercase">[{{ finding.severity }}]</span>
+                        <span>{{ store.locale.value === 'zh' ? finding.titleZh : finding.title }}</span>
+                      </div>
+                      <p class="mt-1 text-[12.5px] leading-relaxed text-[var(--text-secondary)]">
+                        {{ store.locale.value === 'zh' ? finding.suggestionZh : finding.suggestion }}
+                      </p>
+                    </div>
+                    <div class="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        class="flex cursor-pointer items-center gap-1 rounded-md border border-current/35 bg-[var(--bg-surface)]/80 px-2.5 py-1 text-[12px] font-semibold hover:bg-[var(--bg-surface)]"
+                        @click="store.toggleFindingSelection(finding.id)"
+                      >
+                        <Check v-if="store.selectedFindingIds.value.has(finding.id)" class="h-3.5 w-3.5" />
+                        <span>
+                          {{
+                            store.selectedFindingIds.value.has(finding.id)
+                              ? store.t('addToPrompt')
+                              : store.t('excludedFromPrompt')
+                          }}
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        class="flex cursor-pointer items-center gap-1 rounded-md border border-current/35 bg-[var(--bg-surface)]/80 px-2.5 py-1 text-[12px] font-semibold hover:bg-[var(--bg-surface)]"
+                        @click="
+                          openComposer(
+                            line.newLine,
+                            `${hIdx}:${lIdx}`,
+                            store.locale.value === 'zh' ? finding.suggestionZh : finding.suggestion,
+                            finding.domain === 'security' || finding.domain === 'supply-chain'
+                              ? 'security'
+                              : finding.ruleId === 'type-safety-bypass'
+                                ? 'fix-type'
+                                : finding.domain === 'testing'
+                                  ? 'add-test'
+                                  : 'fix-bug',
+                          )
+                        "
+                      >
+                        <MessageSquarePlus class="h-3.5 w-3.5" />
+                        <span>{{ store.t('addComment') }}</span>
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Existing Inline Review Comments -->
+                <div
+                  v-if="line.newLine && commentsByLine.get(line.newLine)?.length"
+                  class="space-y-2 border-y border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-12 py-3 font-sans"
+                >
+                  <div
+                    v-for="comment in commentsByLine.get(line.newLine)"
+                    :key="comment.id"
+                    class="accent-pill flex items-start justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-[13px]"
+                  >
+                    <div class="min-w-0 flex-1">
+                      <span
+                        class="mr-2 rounded bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[11px] font-bold uppercase"
+                      >
+                        {{ comment.tag }}
+                      </span>
+                      <span class="font-medium text-[var(--text-primary)]">{{ comment.body }}</span>
+                    </div>
+                    <button
+                      type="button"
+                      class="cursor-pointer text-[var(--text-muted)] hover:text-[var(--sev-critical-text)]"
+                      aria-label="Delete comment"
+                      @click="store.removeComment(comment.id)"
+                    >
+                      <Trash2 class="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Inline Comment Composer -->
+                <div
+                  v-if="composerTarget && composerTarget.key === `${hIdx}:${lIdx}`"
+                  class="border-y border-[var(--accent-soft-border)] bg-[var(--bg-subtle)] px-12 py-3.5 font-sans"
+                >
+                  <div class="mb-2.5 flex flex-wrap items-center gap-1.5">
+                    <button
+                      v-for="opt in tagOptions"
+                      :key="opt.value"
+                      type="button"
+                      class="cursor-pointer rounded-md border px-2.5 py-1 text-[12px] font-medium transition-colors"
+                      :class="
+                        composerTag === opt.value
+                          ? 'accent-pill font-semibold'
+                          : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-secondary)] hover:border-[var(--border-strong)]'
+                      "
+                      @click="composerTag = opt.value"
+                    >
+                      {{ opt.label }}
+                    </button>
+                  </div>
+
+                  <textarea
+                    v-model="composerBody"
+                    rows="2"
+                    :placeholder="store.t('commentPlaceholder')"
+                    :aria-label="store.t('addComment')"
+                    class="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] p-2.5 text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--accent-solid)] sm:text-[13px]"
+                    @keydown="handleComposerKeydown"
+                  />
+
+                  <div class="mt-2.5 flex items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      class="cursor-pointer rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 py-1.5 text-[12.5px] font-medium text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)]"
+                      @click="composerTarget = null"
+                    >
+                      {{ store.t('cancel') }}
+                    </button>
+                    <button
+                      type="button"
+                      :disabled="!composerBody.trim()"
+                      class="btn-primary cursor-pointer rounded-lg px-3.5 py-1.5 text-[12.5px] font-semibold disabled:opacity-50"
+                      @click="submitComment"
+                    >
+                      {{ store.t('saveComment') }}
+                    </button>
+                  </div>
+                </div>
+              </template>
+            </div>
+          </div>
+        </div>
+
+        <!-- SPLIT SIDE-BY-SIDE MODE -->
+        <div v-else class="pb-16">
+          <div v-for="(hunk, hIdx) in file.hunks" :key="hIdx" class="border-b border-[var(--border-subtle)]">
+            <div
+              class="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-1.5 font-mono text-[12px] font-medium text-[var(--text-muted)]"
+            >
+              {{ hunk.header }}
+            </div>
+
+            <div class="font-mono text-[13px] leading-[1.7]">
+              <div
+                v-for="row in buildSplitRows(hIdx, hunk.lines)"
+                :key="row.key"
+                :data-new-line="row.right?.newLine ?? undefined"
+                class="grid grid-cols-2 divide-x divide-[var(--border-subtle)]"
+              >
+                <div
+                  class="flex min-w-0 items-stretch"
+                  :style="{
+                    backgroundColor: row.left?.type === 'del' ? 'var(--diff-del-bg)' : 'transparent',
+                  }"
+                >
+                  <span
+                    class="w-11 shrink-0 select-none border-r border-[var(--border-subtle)] pr-2 text-right text-[11.5px] text-[var(--text-muted)]"
+                  >
+                    {{ row.left?.oldLine ?? '' }}
+                  </span>
+                  <span
+                    class="shiki-inline min-w-0 flex-1 overflow-x-auto px-3 whitespace-pre"
+                    v-html="
+                      row.left && row.leftKey
+                        ? (highlightedMap[row.leftKey] ?? escapeHtml(row.left.content))
+                        : ' '
+                    "
+                  />
+                </div>
+
+                <div
+                  class="group flex min-w-0 items-stretch"
+                  :style="{
+                    backgroundColor: row.right?.type === 'add' ? 'var(--diff-add-bg)' : 'transparent',
+                  }"
+                >
+                  <div class="flex w-7 shrink-0 items-center justify-center">
+                    <button
+                      v-if="row.right?.newLine"
+                      type="button"
+                      class="btn-primary touch-visible flex h-[24px] w-[24px] cursor-pointer items-center justify-center rounded opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+                      :title="store.t('addComment')"
+                      :aria-label="`${store.t('addComment')} L${row.right.newLine}`"
+                      @click="
+                        store.diffLayoutMode.value = 'unified';
+                        openComposer(row.right.newLine, row.rightKey ?? `${hIdx}:0`)
+                      "
+                    >
+                      <Plus class="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <span
+                    class="w-10 shrink-0 select-none border-r border-[var(--border-subtle)] pr-2 text-right text-[11.5px] text-[var(--text-muted)]"
+                  >
+                    {{ row.right?.newLine ?? '' }}
+                  </span>
+                  <span
+                    class="shiki-inline min-w-0 flex-1 overflow-x-auto px-3 whitespace-pre"
+                    v-html="
+                      row.right && row.rightKey
+                        ? (highlightedMap[row.rightKey] ?? escapeHtml(row.right.content))
+                        : ' '
+                    "
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </template>
+    </div>
+  </section>
+</template>
