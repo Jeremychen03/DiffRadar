@@ -64,7 +64,7 @@ function jumpTo(filePath: string, line: number | null) {
 <template>
   <aside
     data-tour="risk-panel"
-    class="flex h-full w-full flex-col border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)] lg:w-[356px] lg:shrink-0 lg:border-t-0 lg:border-l"
+    class="pane-right-resizable flex h-full w-full flex-col border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)] lg:shrink-0 lg:border-t-0"
   >
     <!-- Inspector Tabs -->
     <div class="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 pt-2.5">

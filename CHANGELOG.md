@@ -2,6 +2,18 @@
 
 All notable changes to **DiffRadar** are documented in this file.
 
+## [0.3.0] - 2026-12-30
+
+### Added
+- **4-edge resizable workbench panes (`ResizeHandle.vue`)** with `localStorage` persistence & double-click reset:
+  - Left File Sidebar width (`200px–480px`), Right Risk Radar width (`280px–560px`), `Graph + Diff` vertical split height (`22%–74%`), and `Split` side-by-side diff column divider (`25%–75%`).
+- **Adjustable code font size (`11px–20px`)** in DiffViewer header (`-` / `14px` / `+`, click to reset, persisted to `localStorage`) + `Ctrl+K` quick actions.
+- **Word-level intra-line diff highlighting** layered seamlessly onto Shiki syntax-highlighted tokens (supports both Unified and Split views in Dark and Light themes).
+- **Collapsible Left File Sidebar (`[` / `]` Zen Mode)** via SummaryStrip toggle button and keyboard shortcuts.
+- **Word-wrap toggle & 1-click Copy File Path** in DiffViewer header.
+- **Quick File Sidebar filter pills (`All` / `Risky` / `Unviewed`)** with live counts.
+- **Auto-collapse for lockfiles & large generated files** (`package-lock.json`, `pnpm-lock.yaml`, `*.min.js`, `*.snap`, or >900 lines) with 1-click expand and `GEN` badge.
+
 ## [0.2.0] - 2026-12-29
 
 ### Added

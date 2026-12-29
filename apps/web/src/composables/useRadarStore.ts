@@ -17,11 +17,34 @@ import { translate, type Locale, type MessageKey } from '../i18n'
 
 export type MainViewMode = 'diff' | 'graph' | 'split'
 export type DiffLayoutMode = 'unified' | 'split'
+export type FileFilterMode = 'all' | 'risky' | 'unviewed'
 
 interface PersistedDraft {
   comments: ReviewComment[]
   viewedPaths: string[]
   selectedFindingIds: string[]
+}
+
+interface PersistedLayout {
+  leftSidebarWidth: number
+  rightPanelWidth: number
+  graphSplitRatio: number
+  diffSplitRatio: number
+  codeFontSize: number
+  codeWordWrap: boolean
+}
+
+const DEFAULT_LAYOUT: PersistedLayout = {
+  leftSidebarWidth: 272,
+  rightPanelWidth: 356,
+  graphSplitRatio: 42,
+  diffSplitRatio: 50,
+  codeFontSize: 14,
+  codeWordWrap: true,
+}
+
+function clamp(val: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, val))
 }
 
 /**
@@ -44,10 +67,19 @@ const selectedFilePath = ref<string | null>(report.value.files[0]?.path ?? null)
 const highlightLine = ref<number | null>(null)
 const mainViewMode = ref<MainViewMode>('diff')
 const diffLayoutMode = ref<DiffLayoutMode>('unified')
+const isLeftSidebarOpen = ref<boolean>(true)
 const isRightPanelOpen = ref<boolean>(true)
+
+const leftSidebarWidth = ref<number>(DEFAULT_LAYOUT.leftSidebarWidth)
+const rightPanelWidth = ref<number>(DEFAULT_LAYOUT.rightPanelWidth)
+const graphSplitRatio = ref<number>(DEFAULT_LAYOUT.graphSplitRatio)
+const diffSplitRatio = ref<number>(DEFAULT_LAYOUT.diffSplitRatio)
+const codeFontSize = ref<number>(DEFAULT_LAYOUT.codeFontSize)
+const codeWordWrap = ref<boolean>(DEFAULT_LAYOUT.codeWordWrap)
 
 const searchQuery = ref('')
 const activeCategory = ref<FileCategory | 'all'>('all')
+const fileFilterMode = ref<FileFilterMode>('all')
 const activeSeverityFilter = ref<Severity | 'all'>('all')
 const activeDomainFilter = ref<RiskDomain | 'all'>('all')
 
@@ -114,6 +146,52 @@ function syncHtmlTheme(dark: boolean) {
   document.documentElement.classList.toggle('dark', dark)
 }
 
+function saveLayoutPrefs() {
+  if (typeof window === 'undefined') return
+  try {
+    const payload: PersistedLayout = {
+      leftSidebarWidth: leftSidebarWidth.value,
+      rightPanelWidth: rightPanelWidth.value,
+      graphSplitRatio: graphSplitRatio.value,
+      diffSplitRatio: diffSplitRatio.value,
+      codeFontSize: codeFontSize.value,
+      codeWordWrap: codeWordWrap.value,
+    }
+    window.localStorage.setItem('diffradar:layout', JSON.stringify(payload))
+  } catch {
+    // Ignore storage quota restrictions
+  }
+}
+
+function hydrateLayoutPrefs() {
+  if (typeof window === 'undefined') return
+  try {
+    const raw = window.localStorage.getItem('diffradar:layout')
+    if (!raw) return
+    const parsed = JSON.parse(raw) as Partial<PersistedLayout>
+    if (typeof parsed.leftSidebarWidth === 'number') {
+      leftSidebarWidth.value = clamp(Math.round(parsed.leftSidebarWidth), 200, 480)
+    }
+    if (typeof parsed.rightPanelWidth === 'number') {
+      rightPanelWidth.value = clamp(Math.round(parsed.rightPanelWidth), 280, 560)
+    }
+    if (typeof parsed.graphSplitRatio === 'number') {
+      graphSplitRatio.value = clamp(Math.round(parsed.graphSplitRatio), 22, 74)
+    }
+    if (typeof parsed.diffSplitRatio === 'number') {
+      diffSplitRatio.value = clamp(Math.round(parsed.diffSplitRatio), 25, 75)
+    }
+    if (typeof parsed.codeFontSize === 'number') {
+      codeFontSize.value = clamp(Math.round(parsed.codeFontSize), 11, 20)
+    }
+    if (typeof parsed.codeWordWrap === 'boolean') {
+      codeWordWrap.value = parsed.codeWordWrap
+    }
+  } catch {
+    // Ignore malformed saved layout
+  }
+}
+
 function hydratePreferences() {
   if (typeof window === 'undefined') return
   const savedTheme = window.localStorage.getItem('diffradar:theme')
@@ -125,6 +203,7 @@ function hydratePreferences() {
     locale.value = savedLocale
   }
   syncHtmlTheme(isDark.value)
+  hydrateLayoutPrefs()
 
   // Restore saved draft for initial preset if any exists
   const draft = loadDraftForReport(report.value, activeSampleId.value)
@@ -180,6 +259,7 @@ function applyNewReport(nextReport: RadarReport, sampleId: string | null) {
   activeSeverityFilter.value = 'all'
   activeDomainFilter.value = 'all'
   activeCategory.value = 'all'
+  fileFilterMode.value = 'all'
 
   const validPaths = new Set(nextReport.files.map((f) => f.path))
   const validFindingIds = new Set(nextReport.findings.map((f) => f.id))
@@ -358,6 +438,8 @@ export function useRadarStore() {
     const q = searchQuery.value.trim().toLowerCase()
     return report.value.files.filter((file) => {
       if (activeCategory.value !== 'all' && file.category !== activeCategory.value) return false
+      if (fileFilterMode.value === 'risky' && file.findingsCount === 0) return false
+      if (fileFilterMode.value === 'unviewed' && viewedFilePaths.value.has(file.path)) return false
       if (activeSeverityFilter.value !== 'all' && file.maxSeverity !== activeSeverityFilter.value) {
         return false
       }
@@ -365,6 +447,51 @@ export function useRadarStore() {
       return true
     })
   })
+
+  const riskyFileCount = computed(() => report.value.files.filter((f) => f.findingsCount > 0).length)
+  const unviewedFileCount = computed(() => Math.max(0, report.value.files.length - viewedCount.value))
+
+  const setLeftSidebarWidth = (px: number) => {
+    leftSidebarWidth.value = clamp(Math.round(px), 200, 480)
+    saveLayoutPrefs()
+  }
+
+  const setRightPanelWidth = (px: number) => {
+    rightPanelWidth.value = clamp(Math.round(px), 280, 560)
+    saveLayoutPrefs()
+  }
+
+  const setGraphSplitRatio = (pct: number) => {
+    graphSplitRatio.value = clamp(Math.round(pct), 22, 74)
+    saveLayoutPrefs()
+  }
+
+  const setDiffSplitRatio = (pct: number) => {
+    diffSplitRatio.value = clamp(Math.round(pct), 25, 75)
+    saveLayoutPrefs()
+  }
+
+  const setCodeFontSize = (px: number) => {
+    codeFontSize.value = clamp(Math.round(px), 11, 20)
+    saveLayoutPrefs()
+  }
+
+  const toggleCodeWordWrap = () => {
+    codeWordWrap.value = !codeWordWrap.value
+    saveLayoutPrefs()
+  }
+
+  const resetLayout = () => {
+    leftSidebarWidth.value = DEFAULT_LAYOUT.leftSidebarWidth
+    rightPanelWidth.value = DEFAULT_LAYOUT.rightPanelWidth
+    graphSplitRatio.value = DEFAULT_LAYOUT.graphSplitRatio
+    diffSplitRatio.value = DEFAULT_LAYOUT.diffSplitRatio
+    codeFontSize.value = DEFAULT_LAYOUT.codeFontSize
+    codeWordWrap.value = DEFAULT_LAYOUT.codeWordWrap
+    isLeftSidebarOpen.value = true
+    isRightPanelOpen.value = true
+    saveLayoutPrefs()
+  }
 
   const filteredFindings = computed(() => {
     return report.value.findings.filter((f) => {
@@ -505,9 +632,17 @@ export function useRadarStore() {
     highlightLine,
     mainViewMode,
     diffLayoutMode,
+    isLeftSidebarOpen,
     isRightPanelOpen,
+    leftSidebarWidth,
+    rightPanelWidth,
+    graphSplitRatio,
+    diffSplitRatio,
+    codeFontSize,
+    codeWordWrap,
     searchQuery,
     activeCategory,
+    fileFilterMode,
     activeSeverityFilter,
     activeDomainFilter,
     comments,
@@ -527,6 +662,8 @@ export function useRadarStore() {
     filteredFindings,
     selectedFile,
     viewedCount,
+    riskyFileCount,
+    unviewedFileCount,
     compiledPrompt,
     promptTokenCount,
     promptItemCount,
@@ -553,5 +690,12 @@ export function useRadarStore() {
     removeComment,
     openGuide,
     closeGuide,
+    setLeftSidebarWidth,
+    setRightPanelWidth,
+    setGraphSplitRatio,
+    setDiffSplitRatio,
+    setCodeFontSize,
+    toggleCodeWordWrap,
+    resetLayout,
   }
 }

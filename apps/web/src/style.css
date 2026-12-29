@@ -52,9 +52,11 @@
   /* Crisp GitHub-Grade Diff Tints (Light) */
   --diff-add-bg: #e6ffec;
   --diff-add-gutter: #ccffd8;
+  --diff-add-word: #abf2bc;
   --diff-add-text: #116329;
   --diff-del-bg: #ffebe9;
   --diff-del-gutter: #ffd7d5;
+  --diff-del-word: #ffcecb;
   --diff-del-text: #cf222e;
 }
 
@@ -103,11 +105,13 @@
   --sev-low-dot: #a1a1aa;
 
   /* Crisp Diff Tints (Dark) */
-  --diff-add-bg: rgba(22, 163, 74, 0.18);
-  --diff-add-gutter: rgba(22, 163, 74, 0.32);
+  --diff-add-bg: rgba(22, 163, 74, 0.16);
+  --diff-add-gutter: rgba(22, 163, 74, 0.3);
+  --diff-add-word: rgba(34, 197, 94, 0.36);
   --diff-add-text: #4ade80;
-  --diff-del-bg: rgba(225, 29, 72, 0.19);
-  --diff-del-gutter: rgba(225, 29, 72, 0.33);
+  --diff-del-bg: rgba(225, 29, 72, 0.17);
+  --diff-del-gutter: rgba(225, 29, 72, 0.32);
+  --diff-del-word: rgba(244, 63, 94, 0.38);
   --diff-del-text: #fb7185;
 }
 
@@ -229,9 +233,36 @@ select,
 
 .shiki-inline code {
   font-family: var(--font-mono);
-  font-size: 13.5px;
-  line-height: 1.7;
-  white-space: pre;
+  font-size: inherit;
+  line-height: inherit;
+  white-space: inherit;
+}
+
+.diff-word-add {
+  background-color: var(--diff-add-word);
+  color: inherit;
+  border-radius: 3px;
+  padding: 1px 0;
+}
+
+.diff-word-del {
+  background-color: var(--diff-del-word);
+  color: inherit;
+  border-radius: 3px;
+  padding: 1px 0;
+}
+
+/* Desktop user-resizable split pane dimensions (mobile keeps responsive stacking) */
+@media (min-width: 1024px) {
+  .pane-left-resizable {
+    width: var(--left-w, 272px);
+  }
+  .pane-right-resizable {
+    width: var(--right-w, 356px);
+  }
+  .pane-graph-resizable {
+    height: var(--graph-h, 42%);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

@@ -7,24 +7,104 @@ import {
   ChevronDown,
   ChevronRight,
   Columns2,
+  Copy,
+  FileArchive,
   MessageSquarePlus,
+  Minus,
   Plus,
   Rows3,
   ShieldAlert,
   Trash2,
+  WrapText,
 } from 'lucide-vue-next'
-import type { CommentTag, DiffLine, RiskFinding, Severity } from '@diffradar/core'
+import type { CommentTag, DiffFile, DiffLine, RiskFinding, Severity } from '@diffradar/core'
 import { useRadarStore } from '../composables/useRadarStore'
 import { escapeHtml, highlightLines } from '../utils/highlighter'
+import {
+  applyCharRangesToHtml,
+  computeWordDiffRanges,
+  isGeneratedOrLockfile,
+  type CharRange,
+} from '../utils/wordDiff'
+import ResizeHandle from './ResizeHandle.vue'
 
 const store = useRadarStore()
 const scrollContainer = ref<HTMLElement | null>(null)
+const splitBodyRef = ref<HTMLElement | null>(null)
 
 const highlightedMap = ref<Record<string, string>>({})
 const expandedFindingIds = ref<Set<string>>(new Set())
+const expandedGeneratedPaths = ref<Set<string>>(new Set())
+const copiedPath = ref(false)
 const composerTarget = ref<{ filePath: string; line: number; key: string } | null>(null)
 const composerTag = ref<CommentTag>('fix-bug')
 const composerBody = ref('')
+
+let splitDragStartRatio = 50
+let splitDragContainerWidth = 800
+
+function onSplitDragStart() {
+  splitDragStartRatio = store.diffSplitRatio.value
+  splitDragContainerWidth = Math.max(320, splitBodyRef.value?.clientWidth ?? 800)
+}
+
+function onSplitDragDelta(deltaPx: number) {
+  const deltaPct = (deltaPx / splitDragContainerWidth) * 100
+  store.setDiffSplitRatio(splitDragStartRatio + deltaPct)
+}
+
+async function copyFilePath() {
+  if (!file.value) return
+  try {
+    await navigator.clipboard.writeText(file.value.path)
+    copiedPath.value = true
+    setTimeout(() => {
+      copiedPath.value = false
+    }, 1500)
+  } catch {
+    // ignore
+  }
+}
+
+function expandGeneratedFile(path: string) {
+  const next = new Set(expandedGeneratedPaths.value)
+  next.add(path)
+  expandedGeneratedPaths.value = next
+}
+
+function computeFileWordDiffs(currentFile: DiffFile): Record<string, { ranges: CharRange[]; kind: 'add' | 'del' }> {
+  const result: Record<string, { ranges: CharRange[]; kind: 'add' | 'del' }> = {}
+  currentFile.hunks.forEach((hunk, hIdx) => {
+    const lines = hunk.lines
+    let i = 0
+    while (i < lines.length) {
+      if (lines[i]!.type !== 'del') {
+        i++
+        continue
+      }
+      const delStart = i
+      while (i < lines.length && lines[i]!.type === 'del') i++
+      const addStart = i
+      while (i < lines.length && lines[i]!.type === 'add') i++
+      const pairCount = Math.min(addStart - delStart, i - addStart)
+      for (let p = 0; p < pairCount; p++) {
+        const delIdx = delStart + p
+        const addIdx = addStart + p
+        const { oldRanges, newRanges } = computeWordDiffRanges(
+          lines[delIdx]!.content,
+          lines[addIdx]!.content,
+        )
+        if (oldRanges.length > 0) {
+          result[`${hIdx}:${delIdx}`] = { ranges: oldRanges, kind: 'del' }
+        }
+        if (newRanges.length > 0) {
+          result[`${hIdx}:${addIdx}`] = { ranges: newRanges, kind: 'add' }
+        }
+      }
+    }
+  })
+  return result
+}
 
 function toggleFindingDetails(findingId: string) {
   const next = new Set(expandedFindingIds.value)
@@ -34,6 +114,42 @@ function toggleFindingDetails(findingId: string) {
 }
 
 const file = computed(() => store.selectedFile.value)
+
+const totalRenderedLines = computed(() => {
+  if (!file.value) return 0
+  return file.value.hunks.reduce((sum, h) => sum + h.lines.length, 0)
+})
+
+const isAutoCollapsed = computed(() => {
+  if (!file.value || file.value.isBinary || file.value.hunks.length === 0) return false
+  if (expandedGeneratedPaths.value.has(file.value.path)) return false
+  return isGeneratedOrLockfile(file.value.path) || totalRenderedLines.value > 900
+})
+
+const wordDiffMap = computed(() => {
+  if (!file.value || isAutoCollapsed.value) return {}
+  return computeFileWordDiffs(file.value)
+})
+
+const renderedHtmlMap = computed<Record<string, string>>(() => {
+  const base = highlightedMap.value
+  const diffs = wordDiffMap.value
+  const out: Record<string, string> = {}
+  for (const key of Object.keys(base)) {
+    const html = base[key] ?? ''
+    const diffEntry = diffs[key]
+    if (diffEntry && diffEntry.ranges.length > 0) {
+      out[key] = applyCharRangesToHtml(
+        html,
+        diffEntry.ranges,
+        diffEntry.kind === 'add' ? 'diff-word-add' : 'diff-word-del',
+      )
+    } else {
+      out[key] = html
+    }
+  }
+  return out
+})
 
 const findingsForFile = computed(() => {
   if (!file.value) return []
@@ -231,10 +347,20 @@ function severityClass(sev: Severity): string {
       v-if="file"
       class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-2.5"
     >
-      <div class="flex min-w-0 items-center gap-2.5">
+      <div class="flex min-w-0 items-center gap-2">
         <span class="truncate font-mono text-[13.5px] font-semibold text-[var(--text-primary)]">
           {{ file.path }}
         </span>
+        <button
+          type="button"
+          class="flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+          :title="copiedPath ? store.t('pathCopied') : store.t('copyPath')"
+          :aria-label="store.t('copyPath')"
+          @click="copyFilePath"
+        >
+          <Check v-if="copiedPath" class="h-3.5 w-3.5" style="color: var(--accent-solid)" aria-hidden="true" />
+          <Copy v-else class="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
         <span
           class="shrink-0 rounded-md border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-0.5 font-mono text-[11px] font-medium uppercase text-[var(--text-muted)]"
         >
@@ -247,7 +373,60 @@ function severityClass(sev: Severity): string {
         </span>
       </div>
 
-      <div class="flex shrink-0 items-center gap-2">
+      <div class="flex shrink-0 flex-wrap items-center gap-2">
+        <!-- Code Font Size Stepper (11px - 20px, persisted) -->
+        <div
+          class="inline-flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-0.5"
+          role="group"
+          aria-label="Code font size"
+        >
+          <button
+            type="button"
+            :disabled="store.codeFontSize.value <= 11"
+            class="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-35"
+            :title="store.t('fontSizeSmaller')"
+            :aria-label="store.t('fontSizeSmaller')"
+            @click="store.setCodeFontSize(store.codeFontSize.value - 1)"
+          >
+            <Minus class="h-3 w-3" aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            class="min-w-[38px] cursor-pointer rounded px-1 text-center font-mono text-[11.5px] font-semibold text-[var(--text-secondary)] hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+            :title="store.t('fontSizeReset')"
+            @click="store.setCodeFontSize(14)"
+          >
+            {{ store.codeFontSize.value }}px
+          </button>
+          <button
+            type="button"
+            :disabled="store.codeFontSize.value >= 20"
+            class="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-[var(--text-secondary)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-35"
+            :title="store.t('fontSizeLarger')"
+            :aria-label="store.t('fontSizeLarger')"
+            @click="store.setCodeFontSize(store.codeFontSize.value + 1)"
+          >
+            <Plus class="h-3 w-3" aria-hidden="true" />
+          </button>
+        </div>
+
+        <!-- Word Wrap Toggle -->
+        <button
+          type="button"
+          :aria-pressed="store.codeWordWrap.value"
+          class="flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-1 text-[12px] font-medium transition-colors"
+          :class="
+            store.codeWordWrap.value
+              ? 'border-[var(--border-strong)] bg-[var(--bg-elevated)] font-semibold text-[var(--text-primary)]'
+              : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+          "
+          :title="store.t('wordWrap')"
+          @click="store.toggleCodeWordWrap()"
+        >
+          <WrapText class="h-3.5 w-3.5" aria-hidden="true" />
+          <span class="hidden sm:inline">{{ store.t('wordWrap') }}</span>
+        </button>
+
         <button
           type="button"
           :aria-pressed="store.isFileViewed(file.path)"
@@ -358,17 +537,40 @@ function severityClass(sev: Severity): string {
         <div v-else-if="file.hunks.length === 0" class="p-10 text-center text-[13px] text-[var(--text-muted)]">
           {{ store.t('emptyDiff') }}
         </div>
+        <div
+          v-else-if="isAutoCollapsed"
+          class="mx-auto my-12 flex max-w-md flex-col items-center gap-3 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-8 text-center"
+        >
+          <FileArchive class="h-7 w-7 text-[var(--text-muted)]" aria-hidden="true" />
+          <p class="text-[14px] font-semibold text-[var(--text-primary)]">
+            {{ store.t('generatedCollapsedTitle') }}
+          </p>
+          <p class="text-[12.5px] leading-relaxed text-[var(--text-muted)]">
+            {{ store.t('generatedCollapsedDesc') }}
+            <span class="font-mono">({{ totalRenderedLines }} lines)</span>
+          </p>
+          <button
+            type="button"
+            class="mt-1 cursor-pointer rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-1.5 text-[12.5px] font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+            @click="expandGeneratedFile(file.path)"
+          >
+            {{ store.t('expandGeneratedDiff') }}
+          </button>
+        </div>
 
         <!-- UNIFIED MODE -->
         <div v-else-if="store.diffLayoutMode.value === 'unified'" class="pb-16">
           <div v-for="(hunk, hIdx) in file.hunks" :key="hIdx" class="border-b border-[var(--border-subtle)]">
             <div
-              class="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-1.5 font-mono text-[12px] font-medium text-[var(--text-muted)]"
+              class="sticky left-0 border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-1.5 font-mono text-[12px] font-medium text-[var(--text-muted)]"
             >
               {{ hunk.header }}
             </div>
 
-            <div class="font-mono text-[13.5px] leading-[1.75]">
+            <div
+              class="font-mono leading-[1.72]"
+              :style="{ fontSize: `${store.codeFontSize.value}px` }"
+            >
               <template v-for="(line, lIdx) in hunk.lines" :key="`${hIdx}:${lIdx}`">
                 <!-- Single Diff Line -->
                 <div
@@ -382,11 +584,12 @@ function severityClass(sev: Severity): string {
                           ? 'var(--diff-del-bg)'
                           : 'transparent',
                   }"
-                  :class="
+                  :class="[
+                    store.codeWordWrap.value ? '' : 'min-w-max',
                     store.highlightLine.value && line.newLine === store.highlightLine.value
                       ? 'ring-2 ring-inset ring-[var(--accent-solid)]'
-                      : ''
-                  "
+                      : '',
+                  ]"
                 >
                   <!-- Action Gutter (+ Comment, WCAG 24x24px target & touch visible) -->
                   <div class="flex w-8 shrink-0 items-center justify-center">
@@ -435,17 +638,18 @@ function severityClass(sev: Severity): string {
                     {{ line.type === 'add' ? '+' : line.type === 'del' ? '-' : ' ' }}
                   </div>
 
-                  <!-- Syntax Highlighted Code -->
+                  <!-- Syntax Highlighted + Word-Diff Code -->
                   <div
-                    class="shiki-inline min-w-0 flex-1 pr-5 whitespace-pre-wrap break-words"
-                    v-html="highlightedMap[`${hIdx}:${lIdx}`] ?? escapeHtml(line.content)"
+                    class="shiki-inline min-w-0 flex-1 pr-5"
+                    :class="store.codeWordWrap.value ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'"
+                    v-html="renderedHtmlMap[`${hIdx}:${lIdx}`] ?? escapeHtml(line.content)"
                   />
                 </div>
 
                 <!-- Compact Inline Risk Strips (1-line by default so code reading stays uninterrupted) -->
                 <div
                   v-if="line.type === 'add' && line.newLine && findingsByNewLine.get(line.newLine)?.length"
-                  class="space-y-1.5 border-y border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-11 py-1.5 font-sans"
+                  class="sticky left-0 space-y-1.5 border-y border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-11 py-1.5 font-sans"
                 >
                   <div
                     v-for="finding in findingsByNewLine.get(line.newLine)"
@@ -599,8 +803,23 @@ function severityClass(sev: Severity): string {
           </div>
         </div>
 
-        <!-- SPLIT SIDE-BY-SIDE MODE -->
-        <div v-else class="pb-16">
+        <!-- SPLIT SIDE-BY-SIDE MODE (with draggable center seam) -->
+        <div ref="splitBodyRef" v-else class="relative pb-16">
+          <ResizeHandle
+            orientation="vertical"
+            floating
+            :style="{ left: `${store.diffSplitRatio.value}%` }"
+            label="Resize split diff columns"
+            :title="store.t('resizeHint')"
+            :value-now="store.diffSplitRatio.value"
+            :value-min="25"
+            :value-max="75"
+            @drag-start="onSplitDragStart"
+            @drag-delta="onSplitDragDelta"
+            @nudge="(dir) => store.setDiffSplitRatio(store.diffSplitRatio.value + dir * 4)"
+            @reset="store.setDiffSplitRatio(50)"
+          />
+
           <div v-for="(hunk, hIdx) in file.hunks" :key="hIdx" class="border-b border-[var(--border-subtle)]">
             <div
               class="border-b border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 py-1.5 font-mono text-[12px] font-medium text-[var(--text-muted)]"
@@ -608,15 +827,21 @@ function severityClass(sev: Severity): string {
               {{ hunk.header }}
             </div>
 
-            <div class="font-mono text-[13px] leading-[1.7]">
+            <div
+              class="font-mono leading-[1.68]"
+              :style="{ fontSize: `${store.codeFontSize.value}px` }"
+            >
               <div
                 v-for="row in buildSplitRows(hIdx, hunk.lines)"
                 :key="row.key"
                 :data-new-line="row.right?.newLine ?? undefined"
-                class="grid grid-cols-2 divide-x divide-[var(--border-subtle)]"
+                class="grid"
+                :style="{
+                  gridTemplateColumns: `${store.diffSplitRatio.value}% ${100 - store.diffSplitRatio.value}%`,
+                }"
               >
                 <div
-                  class="flex min-w-0 items-stretch"
+                  class="flex min-w-0 items-stretch pr-1"
                   :style="{
                     backgroundColor: row.left?.type === 'del' ? 'var(--diff-del-bg)' : 'transparent',
                   }"
@@ -627,17 +852,18 @@ function severityClass(sev: Severity): string {
                     {{ row.left?.oldLine ?? '' }}
                   </span>
                   <span
-                    class="shiki-inline min-w-0 flex-1 overflow-x-auto px-3 whitespace-pre"
+                    class="shiki-inline min-w-0 flex-1 overflow-x-auto px-3"
+                    :class="store.codeWordWrap.value ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'"
                     v-html="
                       row.left && row.leftKey
-                        ? (highlightedMap[row.leftKey] ?? escapeHtml(row.left.content))
+                        ? (renderedHtmlMap[row.leftKey] ?? escapeHtml(row.left.content))
                         : ' '
                     "
                   />
                 </div>
 
                 <div
-                  class="group flex min-w-0 items-stretch"
+                  class="group flex min-w-0 items-stretch pl-1"
                   :style="{
                     backgroundColor: row.right?.type === 'add' ? 'var(--diff-add-bg)' : 'transparent',
                   }"
@@ -663,10 +889,11 @@ function severityClass(sev: Severity): string {
                     {{ row.right?.newLine ?? '' }}
                   </span>
                   <span
-                    class="shiki-inline min-w-0 flex-1 overflow-x-auto px-3 whitespace-pre"
+                    class="shiki-inline min-w-0 flex-1 overflow-x-auto px-3"
+                    :class="store.codeWordWrap.value ? 'whitespace-pre-wrap break-words' : 'whitespace-pre'"
                     v-html="
                       row.right && row.rightKey
-                        ? (highlightedMap[row.rightKey] ?? escapeHtml(row.right.content))
+                        ? (renderedHtmlMap[row.rightKey] ?? escapeHtml(row.right.content))
                         : ' '
                     "
                   />

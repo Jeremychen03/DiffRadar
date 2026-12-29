@@ -8,10 +8,15 @@ import {
   Layers,
   Moon,
   Network,
+  PanelLeft,
+  PanelRight,
+  RotateCcw,
   Search,
   Sparkles,
   Sun,
   Terminal,
+  Type,
+  WrapText,
 } from 'lucide-vue-next'
 import { SAMPLE_PRESETS } from '@diffradar/core'
 import { useDialogFocus } from '../composables/useDialogFocus'
@@ -31,7 +36,21 @@ interface CommandItem {
   subtitle?: string
   badge?: string
   viewed?: boolean
-  icon: 'file' | 'graph' | 'export' | 'theme' | 'lang' | 'guide' | 'cli' | 'demo' | 'check'
+  icon:
+    | 'file'
+    | 'graph'
+    | 'export'
+    | 'theme'
+    | 'lang'
+    | 'guide'
+    | 'cli'
+    | 'demo'
+    | 'check'
+    | 'panelLeft'
+    | 'panelRight'
+    | 'wrap'
+    | 'font'
+    | 'reset'
   run: () => void
 }
 
@@ -126,6 +145,56 @@ const allItems = computed<CommandItem[]>(() => {
       subtitle: 'Shortcut: ?',
       icon: 'guide',
       run: () => store.openGuide(),
+    },
+    {
+      id: 'act:left-panel',
+      section: 'actions',
+      title: isZh ? '折叠 / 展开左侧文件栏' : 'Toggle Left File Sidebar',
+      subtitle: 'Shortcut: [',
+      icon: 'panelLeft',
+      run: () => {
+        store.isLeftSidebarOpen.value = !store.isLeftSidebarOpen.value
+      },
+    },
+    {
+      id: 'act:right-panel',
+      section: 'actions',
+      title: isZh ? '折叠 / 展开右侧风险雷达' : 'Toggle Right Risk Radar Panel',
+      subtitle: 'Shortcut: ]',
+      icon: 'panelRight',
+      run: () => {
+        store.isRightPanelOpen.value = !store.isRightPanelOpen.value
+      },
+    },
+    {
+      id: 'act:wrap',
+      section: 'actions',
+      title: isZh
+        ? `切换代码自动换行（当前：${store.codeWordWrap.value ? '开' : '关'}）`
+        : `Toggle Code Word Wrap (currently ${store.codeWordWrap.value ? 'ON' : 'OFF'})`,
+      icon: 'wrap',
+      run: () => store.toggleCodeWordWrap(),
+    },
+    {
+      id: 'act:font-up',
+      section: 'actions',
+      title: `${store.t('fontSizeLarger')} (${store.codeFontSize.value}px → ${Math.min(20, store.codeFontSize.value + 1)}px)`,
+      icon: 'font',
+      run: () => store.setCodeFontSize(store.codeFontSize.value + 1),
+    },
+    {
+      id: 'act:font-down',
+      section: 'actions',
+      title: `${store.t('fontSizeSmaller')} (${store.codeFontSize.value}px → ${Math.max(11, store.codeFontSize.value - 1)}px)`,
+      icon: 'font',
+      run: () => store.setCodeFontSize(store.codeFontSize.value - 1),
+    },
+    {
+      id: 'act:reset-layout',
+      section: 'actions',
+      title: store.t('resetLayout'),
+      icon: 'reset',
+      run: () => store.resetLayout(),
     },
   )
 
@@ -272,6 +341,11 @@ function handleKeyup(event: KeyboardEvent) {
               <Moon v-else-if="item.icon === 'theme'" class="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
               <Languages v-else-if="item.icon === 'lang'" class="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
               <HelpCircle v-else-if="item.icon === 'guide'" class="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+              <PanelLeft v-else-if="item.icon === 'panelLeft'" class="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+              <PanelRight v-else-if="item.icon === 'panelRight'" class="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+              <WrapText v-else-if="item.icon === 'wrap'" class="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+              <Type v-else-if="item.icon === 'font'" class="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+              <RotateCcw v-else-if="item.icon === 'reset'" class="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
               <Layers v-else class="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
 
               <div class="min-w-0">

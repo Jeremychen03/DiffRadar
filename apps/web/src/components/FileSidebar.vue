@@ -2,9 +2,16 @@
 import { computed } from 'vue'
 import { CheckCircle2, Filter, Search } from 'lucide-vue-next'
 import type { DiffFile, FileCategory, Severity } from '@diffradar/core'
-import { useRadarStore } from '../composables/useRadarStore'
+import { useRadarStore, type FileFilterMode } from '../composables/useRadarStore'
+import { isGeneratedOrLockfile } from '../utils/wordDiff'
 
 const store = useRadarStore()
+
+const quickFilters = computed<Array<{ mode: FileFilterMode; label: string; count: number }>>(() => [
+  { mode: 'all', label: store.t('filterAllFiles'), count: store.report.value.files.length },
+  { mode: 'risky', label: store.t('filterRisky'), count: store.riskyFileCount.value },
+  { mode: 'unviewed', label: store.t('filterUnviewed'), count: store.unviewedFileCount.value },
+])
 
 const CATEGORY_ORDER: FileCategory[] = ['core', 'api', 'ui', 'config', 'test', 'docs', 'other']
 
@@ -54,10 +61,10 @@ function splitFilePath(fullPath: string): { name: string; dir: string } {
 <template>
   <aside
     data-tour="file-sidebar"
-    class="flex max-h-[260px] w-full shrink-0 flex-col border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:h-full lg:max-h-none lg:w-[272px] lg:border-r lg:border-b-0"
+    class="pane-left-resizable flex max-h-[260px] w-full shrink-0 flex-col border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] lg:h-full lg:max-h-none lg:border-b-0"
   >
-    <!-- Clean Search Box -->
-    <div class="border-b border-[var(--border-subtle)] p-3">
+    <!-- Clean Search Box + Risky/Unviewed Filter Pills -->
+    <div class="space-y-2 border-b border-[var(--border-subtle)] p-3">
       <div
         class="flex items-center rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-2.5 focus-within:border-[var(--accent-solid)] focus-within:ring-2 focus-within:ring-[var(--accent-solid)]/25"
       >
@@ -69,6 +76,25 @@ function splitFilePath(fullPath: string): { name: string; dir: string } {
           :aria-label="store.t('searchFiles')"
           class="h-8.5 w-full bg-transparent px-2 text-base text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:outline-none sm:text-[13px]"
         />
+      </div>
+
+      <div class="flex items-center gap-1" role="group" aria-label="Quick file filter">
+        <button
+          v-for="pill in quickFilters"
+          :key="pill.mode"
+          type="button"
+          :aria-pressed="store.fileFilterMode.value === pill.mode"
+          class="flex flex-1 cursor-pointer items-center justify-center gap-1 rounded-md border px-1.5 py-1 text-[11.5px] font-medium transition-colors"
+          :class="
+            store.fileFilterMode.value === pill.mode
+              ? 'border-[var(--border-strong)] bg-[var(--bg-elevated)] font-semibold text-[var(--text-primary)]'
+              : 'border-transparent bg-[var(--bg-subtle)] text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+          "
+          @click="store.fileFilterMode.value = pill.mode"
+        >
+          <span class="truncate">{{ pill.label }}</span>
+          <span class="font-mono text-[10.5px] opacity-75">{{ pill.count }}</span>
+        </button>
       </div>
     </div>
 
@@ -132,13 +158,21 @@ function splitFilePath(fullPath: string): { name: string; dir: string } {
                   </span>
                 </div>
 
-                <span
-                  v-if="file.findingsCount > 0"
-                  class="shrink-0 rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold leading-none"
-                  :class="severityClass(file.maxSeverity)"
-                >
-                  {{ file.findingsCount }}
-                </span>
+                <div class="flex shrink-0 items-center gap-1">
+                  <span
+                    v-if="isGeneratedOrLockfile(file.path)"
+                    class="rounded border border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-1 py-0.5 font-mono text-[9.5px] font-semibold text-[var(--text-muted)]"
+                  >
+                    {{ store.t('generatedBadge') }}
+                  </span>
+                  <span
+                    v-if="file.findingsCount > 0"
+                    class="rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold leading-none"
+                    :class="severityClass(file.maxSeverity)"
+                  >
+                    {{ file.findingsCount }}
+                  </span>
+                </div>
               </div>
 
               <div class="mt-1 flex items-center justify-between gap-2 font-mono text-[11.5px] text-[var(--text-muted)]">

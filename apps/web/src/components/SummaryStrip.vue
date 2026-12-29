@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import { Columns2, FileCode2, GitBranch, Network, PanelRight } from 'lucide-vue-next'
+import { Columns2, FileCode2, GitBranch, Network, PanelLeft, PanelRight } from 'lucide-vue-next'
 import { useRadarStore, type MainViewMode } from '../composables/useRadarStore'
 
 const store = useRadarStore()
@@ -30,8 +30,24 @@ const viewTabs = computed<Array<{ mode: MainViewMode; label: string }>>(() => [
     data-tour="summary-bar"
     class="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-subtle)] px-4 py-2.5"
   >
-    <!-- Left: Calm Health Badge + Clear PR Title & Stats -->
-    <div class="flex min-w-0 items-center gap-3.5">
+    <!-- Left: Sidebar Toggle + Calm Health Badge + Clear PR Title & Stats -->
+    <div class="flex min-w-0 items-center gap-3">
+      <button
+        type="button"
+        class="flex h-8.5 w-8.5 shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors"
+        :class="
+          store.isLeftSidebarOpen.value
+            ? 'border-[var(--border-strong)] bg-[var(--bg-surface)] text-[var(--text-primary)]'
+            : 'border-[var(--border-subtle)] bg-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+        "
+        :title="`${store.t('toggleFileTree')} ([)`"
+        :aria-label="store.t('toggleFileTree')"
+        :aria-pressed="store.isLeftSidebarOpen.value"
+        @click="store.isLeftSidebarOpen.value = !store.isLeftSidebarOpen.value"
+      >
+        <PanelLeft class="h-4 w-4" aria-hidden="true" />
+      </button>
+
       <div
         class="flex shrink-0 items-center gap-2 rounded-lg border px-2.5 py-1.5"
         :class="gradeBadgeClass"

@@ -123,7 +123,8 @@ Open `http://localhost:5173` — ships with **3 interactive showcase PRs** out o
 | :---: | :--- |
 | `j` / `k` | Next / previous file |
 | `v` | Mark file viewed & advance to next unviewed |
-| `Ctrl+K` / `⌘K` | Open Command Palette (files, actions & demos) |
+| `[` / `]` | Collapse / expand Left File Tree or Right Risk Radar |
+| `Ctrl+K` / `⌘K` | Open Command Palette (files, actions, font size & layout reset) |
 | `g` | Toggle Impact Graph focus |
 | `e` | Open Export for Agent drawer |
 | `?` | Open 7-step Interactive Guide |
