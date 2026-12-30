@@ -62,7 +62,7 @@ export type RiskDomain =
   | 'reliability'
 
 export type RiskRuleId =
-  // Security (8)
+  // Security (13)
   | 'secret-leak'
   | 'sql-injection'
   | 'command-injection'
@@ -71,23 +71,31 @@ export type RiskRuleId =
   | 'auth-cors-misconfig'
   | 'prompt-injection-unicode'
   | 'pii-sensitive-logging'
-  // Supply Chain & Agent Governance (4)
+  | 'ssrf-risk'
+  | 'client-env-secret-leak'
+  | 'open-redirect'
+  | 'nosql-mass-assignment'
+  | 'redos-regex'
+  // Supply Chain & Agent Governance (5)
   | 'remote-script-pipe'
   | 'agent-permission-escalation'
   | 'ci-container-hardening'
   | 'sensitive-config-mutation'
+  | 'unpinned-dep-or-action'
   // Testing Integrity (3)
   | 'test-file-deleted'
   | 'test-sabotage'
   | 'untested-logic-change'
-  // AI Shortcuts & Code Hygiene (4)
+  // AI Shortcuts & Code Hygiene (5)
   | 'type-safety-bypass'
   | 'unimplemented-stub'
   | 'todo-placeholder'
   | 'debug-leftover'
-  // Breaking & Data Safety (2)
+  | 'dev-bypass-leftover'
+  // Breaking & Data Safety (3)
   | 'destructive-migration'
   | 'breaking-export'
+  | 'scope-drift'
   // Runtime Reliability (3)
   | 'async-race-hazard'
   | 'empty-catch-block'
@@ -159,6 +167,7 @@ export interface ReviewComment {
 
 export interface RadarMeta {
   title: string
+  description?: string
   source: 'sample' | 'github-pr' | 'paste' | 'local-git'
   url?: string
   author?: string
@@ -167,6 +176,12 @@ export interface RadarMeta {
   repo?: string
   prNumber?: number
   warnings?: string[]
+}
+
+export interface SpecChecklistItem {
+  id: string
+  text: string
+  checkedInSource: boolean
 }
 
 export interface AnalyzeOptions {

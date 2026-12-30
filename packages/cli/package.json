@@ -1,6 +1,6 @@
 {
   "name": "diffradar",
-  "version": "0.3.2",
+  "version": "0.4.0",
   "description": "Local CLI, live watch workbench, and CI static AI risk gate for DiffRadar",
   "type": "module",
   "bin": {
@@ -41,7 +41,7 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@diffradar/core": "^0.3.2"
+    "@diffradar/core": "^0.4.0"
   },
   "devDependencies": {
     "@types/node": "^22.15.2",

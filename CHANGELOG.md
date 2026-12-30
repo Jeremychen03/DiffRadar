@@ -2,6 +2,19 @@
 
 All notable changes to **DiffRadar** are documented in this file.
 
+## [0.4.0] - 2026-12-30
+
+### Added
+- **Expanded Static Risk Engine from 24 → 32 Rules (6 Domains)**:
+  - Added `ssrf-risk`, `client-env-secret-leak` (`VITE_*`/`NEXT_PUBLIC_*`/`REACT_APP_*` secret prefixes), `open-redirect`, `nosql-mass-assignment`, `redos-regex`, `unpinned-dep-or-action`, `dev-bypass-leftover` (hardcoded `localhost` / temporary auth bypasses), and cross-file `scope-drift` (PR title vs. runtime diff mismatch).
+  - Strengthened `secret-leak` (Stripe Webhook, SendGrid, OpenRouter), `auth-cors-misconfig` (`ignoreExpiration: true`, `algorithms: ['none']`), and `resource-leak-or-hotspot` (unbounded `while(true)`/`for(;;)` loops).
+- **Requirement & Spec Check Tab (`SpecCheckPanel.vue`)**:
+  - Automatically loads GitHub PR descriptions and extracts interactive `- [ ]` acceptance checklists (persisted per PR in `localStorage`).
+  - Zero-API-key 1-click **"Copy Spec Audit Prompt"** + offline **PR Scope Drift** banner.
+  - Optional 100% client-side **AI Semantic Spec Audit** supporting Local Ollama (free/offline), OpenAI, DeepSeek, Gemini, and custom OpenAI-compatible endpoints with clickable `file:line` evidence links.
+- **1-Click False-Positive Dismiss & Restore** across `RiskPanel` and `DiffViewer` — dynamically recalculates Health Score, updates FileSidebar badges & Risky filters, persists across reloads, and symmetrically re-selects non-low findings on Restore.
+- **1-Click GitHub PR Bookmarklet** inside `ImportModal` to open any GitHub PR page straight in DiffRadar.
+
 ## [0.3.2] - 2026-12-30
 
 ### Added

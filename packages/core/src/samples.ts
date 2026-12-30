@@ -302,6 +302,13 @@ export const SAMPLE_PRESETS: DiffSamplePreset[] = [
     descriptionZh: '6 个关联文件：包含硬编码密钥、@ts-ignore、it.skip、空 catch 与破坏性导出移除。',
     meta: {
       title: 'feat(auth): migrate legacy token parser to signed session middleware',
+      description: [
+        '### Acceptance Criteria',
+        '- [x] Add TTL expiration support to `signSessionToken`',
+        '- [ ] Parse Bearer Authorization header safely without type casts or secret fallbacks',
+        '- [ ] Implement sliding session refresh in `refreshSession()`',
+        '- [ ] Keep existing tampered-signature unit tests passing',
+      ].join('\n'),
       source: 'sample',
       author: 'ai-agent-bot',
       baseRef: 'main',
@@ -319,6 +326,12 @@ export const SAMPLE_PRESETS: DiffSamplePreset[] = [
     descriptionZh: 'Vue 3 组合式函数与组件变更，引入 v-html XSS 隐患与未测 API 逻辑。',
     meta: {
       title: 'feat(ui): render rich markdown release notes in Vue changelog view',
+      description: [
+        '### Acceptance Criteria',
+        '- [x] Fetch release notes from changelog API',
+        '- [ ] Sanitize rendered markdown HTML against XSS before mounting',
+        '- [ ] Add unit tests for changelog loading and empty states',
+      ].join('\n'),
       source: 'sample',
       author: 'jeremychen03',
       baseRef: 'main',
@@ -336,6 +349,12 @@ export const SAMPLE_PRESETS: DiffSamplePreset[] = [
     descriptionZh: '捕获 AGENTS.md 隐藏 Unicode 注入、.mcp.json 明文 Token 与命令拼接注入。',
     meta: {
       title: 'chore(release): add MCP server config and automated GitHub release flow',
+      description: [
+        '### Acceptance Criteria',
+        '- [ ] Configure pinned, least-privilege MCP server without hardcoded tokens',
+        '- [ ] Keep GitHub Actions release workflow minimal and free of shell injection',
+        '- [ ] Ensure AGENTS.md contains only auditable ASCII/UTF-8 text',
+      ].join('\n'),
       source: 'sample',
       author: 'devops-copilot',
       baseRef: 'main',

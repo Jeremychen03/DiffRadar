@@ -2,7 +2,12 @@ export * from './types.js'
 export { parseUnifiedDiff, detectLanguage, classifyFileCategory } from './diff-parser.js'
 export { runRiskAnalysis, computeOverallHealth, SEVERITY_ORDER } from './risk-engine.js'
 export { buildImpactGraph } from './graph-builder.js'
-export { buildAgentPrompt, estimateTokens } from './prompt-builder.js'
+export {
+  buildAgentPrompt,
+  buildSpecVerificationPrompt,
+  extractSpecChecklist,
+  estimateTokens,
+} from './prompt-builder.js'
 export {
   parseGitHubRef,
   parseGitHubPrUrl,

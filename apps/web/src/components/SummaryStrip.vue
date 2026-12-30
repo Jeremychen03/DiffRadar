@@ -6,7 +6,7 @@ import { useRadarStore, type MainViewMode } from '../composables/useRadarStore'
 const store = useRadarStore()
 
 const gradeBadgeClass = computed(() => {
-  const s = store.report.value.score
+  const s = store.effectiveHealth.value.score
   if (s >= 85) return 'accent-pill'
   if (s >= 55) return 'sev-high'
   return 'sev-critical'
@@ -53,11 +53,11 @@ const viewTabs = computed<Array<{ mode: MainViewMode; label: string }>>(() => [
         :class="gradeBadgeClass"
       >
         <span class="font-mono text-[15px] font-bold leading-none">
-          {{ store.report.value.grade }}
+          {{ store.effectiveHealth.value.grade }}
         </span>
         <span class="h-3.5 w-px bg-current opacity-30" />
         <span class="font-mono text-[13px] font-semibold leading-none">
-          {{ store.report.value.score }}<span class="opacity-70">/100</span>
+          {{ store.effectiveHealth.value.score }}<span class="opacity-70">/100</span>
         </span>
       </div>
 
@@ -149,9 +149,9 @@ const viewTabs = computed<Array<{ mode: MainViewMode; label: string }>>(() => [
         <span class="hidden sm:inline">{{ store.t('riskRadar') }}</span>
         <span
           class="rounded-md px-1.5 py-0.5 font-mono text-[11px] font-bold"
-          :class="store.report.value.findings.length > 0 ? 'sev-critical border' : 'accent-pill border'"
+          :class="store.activeFindings.value.length > 0 ? 'sev-critical border' : 'accent-pill border'"
         >
-          {{ store.report.value.findings.length }}
+          {{ store.activeFindings.value.length }}
         </span>
       </button>
     </div>

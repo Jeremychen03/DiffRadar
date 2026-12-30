@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import { analyzeDiff } from '../src/analyzer.js'
-import { buildAgentPrompt, estimateTokens } from '../src/prompt-builder.js'
+import {
+  buildAgentPrompt,
+  buildSpecVerificationPrompt,
+  estimateTokens,
+  extractSpecChecklist,
+} from '../src/prompt-builder.js'
 import { SAMPLE_PRESETS } from '../src/samples.js'
 
 describe('buildAgentPrompt', () => {
@@ -53,5 +58,17 @@ describe('buildAgentPrompt', () => {
     expect(agy).toContain('<priority_findings>')
     expect(agy).toContain('<acceptance_criteria>')
     expect(agy).toContain('</antigravity_task>')
+  })
+
+  it('extracts PR acceptance checklist items and builds zero-key Spec Verification Prompt', () => {
+    const items = extractSpecChecklist(report.meta.description ?? '')
+    expect(items.length).toBeGreaterThanOrEqual(3)
+    expect(items[0]?.checkedInSource).toBe(true)
+    expect(items[1]?.checkedInSource).toBe(false)
+
+    const specPrompt = buildSpecVerificationPrompt(report, report.meta.description ?? '', 'zh')
+    expect(specPrompt).toContain('需求覆盖度与范围偏离审查任务')
+    expect(specPrompt).toContain('signSessionToken')
+    expect(specPrompt).toContain('```diff')
   })
 })

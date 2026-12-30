@@ -17,6 +17,9 @@ const SECRET_PATTERNS: Array<{ label: string; regex: RegExp }> = [
   { label: 'Slack Token', regex: /\bxox[baprs]-[0-9A-Za-z-]{16,}\b/ },
   { label: 'HuggingFace Token', regex: /\bhf_[A-Za-z0-9]{24,}\b/ },
   { label: 'npm Access Token', regex: /\bnpm_[A-Za-z0-9]{24,}\b/ },
+  { label: 'Stripe Webhook Secret', regex: /\bwhsec_[A-Za-z0-9]{24,}\b/ },
+  { label: 'SendGrid API Key', regex: /\bSG\.[A-Za-z0-9_-]{20,}\.[A-Za-z0-9_-]{20,}\b/ },
+  { label: 'OpenRouter API Key', regex: /\bsk-or-v1-[a-f0-9]{32,}\b/i },
   { label: 'Private Key Block', regex: /-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----/ },
   {
     label: 'Database URI with Embedded Password',
@@ -123,11 +126,11 @@ const AUTH_CORS_PATTERNS: Array<{ label: string; regex: RegExp; severity: Severi
     suggestionZh: '保持严格 TLS 证书校验，避免 HTTPS 通信遭受中间人攻击。',
   },
   {
-    label: 'Unverified jwt.decode() used instead of verify()',
-    regex: /\bjwt\.decode\s*\(/,
+    label: 'Unverified jwt.decode() or weakened JWT verification',
+    regex: /\bjwt\.decode\s*\(|\bignoreExpiration\s*:\s*true\b|\balgorithms?\s*:\s*(?:\[\s*)?['"]none['"]/i,
     severity: 'high',
-    suggestion: 'Use jwt.verify() with a trusted secret/JWKS key to validate token signatures and expiration.',
-    suggestionZh: '改用 jwt.verify() 校验签名与过期时间，避免攻击者伪造任意 JWT 载荷。',
+    suggestion: 'Use jwt.verify() with explicit strong algorithms (HS256/RS256) and expiration enforcement.',
+    suggestionZh: '改用 jwt.verify() 并显式限制强签名算法与过期时间校验，禁止 none 算法或跳过过期检查。',
   },
   {
     label: 'Insecure cookie flag (httpOnly: false or secure: false)',
@@ -155,6 +158,60 @@ const AUTH_CORS_PATTERNS: Array<{ label: string; regex: RegExp; severity: Severi
 
 const PII_LOG_REGEX =
   /\b(?:console\.(?:log|info|warn|error|debug)|logger\.(?:info|warn|error|debug)|print)\s*\([^)]*\b(?:password|passwd|secret|token|authorization|cookie|privateKey|creditCard|ssn|apiKey)\b/i
+
+const SSRF_PATTERNS: Array<{ label: string; regex: RegExp }> = [
+  {
+    label: 'Outbound HTTP request using untrusted user input',
+    regex:
+      /\b(?:fetch|axios(?:\.(?:get|post|put|patch|delete|request))?|got(?:\.(?:get|post))?|https?\.get|requests\.(?:get|post|put|delete|request)|urllib\.request\.urlopen)\s*\([^)]*\b(?:req\.(?:query|body|params)|request\.(?:args|form|json|values))\b/,
+  },
+  {
+    label: 'Cloud metadata internal endpoint literal (169.254.169.254)',
+    regex: /\b169\.254\.169\.254\b|metadata\.google\.internal/i,
+  },
+]
+
+const CLIENT_ENV_SECRET_REGEX =
+  /\b(?:VITE|NEXT_PUBLIC|REACT_APP|NUXT_PUBLIC|PUBLIC)_[A-Z0-9_]*(?:SECRET|PRIVATE_KEY|PASSWORD|PASSWD|ACCESS_TOKEN|AUTH_TOKEN|SERVICE_ROLE|DATABASE_URL|DB_URL|API_KEY)\b/
+
+const OPEN_REDIRECT_PATTERNS: Array<{ label: string; regex: RegExp }> = [
+  {
+    label: 'Server redirect using unvalidated request input',
+    regex: /\b(?:res|ctx|reply)\.redirect\s*\([^)]*\b(?:req|ctx\.request)\.(?:query|body|params)\b/,
+  },
+  {
+    label: 'Client location redirect using raw URL query param',
+    regex:
+      /\b(?:window\.)?location(?:\.href\s*=|\.(?:replace|assign)\s*\()[^;\n]*(?:searchParams\.get|URLSearchParams|req\.query|route\.query)/,
+  },
+]
+
+const NOSQL_MASS_ASSIGN_PATTERNS: Array<{ label: string; regex: RegExp }> = [
+  {
+    label: 'Direct req.body / req.query passed into ORM or Mongo query',
+    regex:
+      /\.(?:findOne|find|findOneAndUpdate|findByIdAndUpdate|updateOne|updateMany|deleteOne|create|insertOne)\s*\(\s*(?:[^)]*,\s*)?\breq\.(?:body|query)\s*[,)]/,
+  },
+  {
+    label: 'Mass assignment via Object.assign(..., req.body)',
+    regex: /\bObject\.assign\s*\([^,]+,\s*req\.body\b/,
+  },
+  {
+    label: 'MongoDB $where arbitrary JS evaluation',
+    regex: /['"]\$where['"]\s*:/,
+  },
+]
+
+const REDOS_PATTERNS: Array<{ label: string; regex: RegExp }> = [
+  {
+    label: 'Dynamic RegExp built from untrusted user input',
+    regex: /\bnew\s+RegExp\s*\([^)]*\breq\.(?:query|body|params)\b/,
+  },
+  {
+    label: 'Nested quantifier regex susceptible to catastrophic backtracking',
+    regex: /\/[^/\n]*\([^()\n]*[+*][^()\n]*\)[+*][^/\n]*\/[gimsuy]*/,
+  },
+]
 
 function isRealEnvFile(filePath: string): boolean {
   const base = (filePath.toLowerCase().split('/').pop() ?? filePath).trim()
@@ -260,6 +317,24 @@ export function runSecurityRules(file: DiffFile, ctx: RuleContext): Set<number> 
           break
         }
       }
+    }
+
+    // 2b. Client-exposed public env variable naming a secret (runs on code AND .env files)
+    if (file.category !== 'test' && CLIENT_ENV_SECRET_REGEX.test(content)) {
+      ctx.emit({
+        ruleId: 'client-env-secret-leak',
+        domain: 'security',
+        severity: 'critical',
+        title: 'Secret exposed via public client-side env prefix (VITE_/NEXT_PUBLIC_)',
+        titleZh: '通过公开前端环境变量前缀泄露敏感密钥（VITE_ / NEXT_PUBLIC_）',
+        message: 'Variables prefixed with VITE_, NEXT_PUBLIC_, or REACT_APP_ are bundled verbatim into public browser JS.',
+        messageZh: '带 VITE_ / NEXT_PUBLIC_ / REACT_APP_ 前缀的变量会被直接打包进公开前端脚本，任何访客均可查看。',
+        filePath: file.path,
+        line: item.newLine,
+        snippet: snippetOf(content),
+        suggestion: 'Remove the public prefix and keep secret access strictly on the server side.',
+        suggestionZh: '移除公开前缀，将密钥读取和调用严格保留在服务端接口中。',
+      })
     }
 
     if (!codeFile || file.category === 'test' || isCommentLine(content)) continue
@@ -387,6 +462,90 @@ export function runSecurityRules(file: DiffFile, ctx: RuleContext): Set<number> 
         suggestion: 'Remove or redact sensitive fields before logging.',
         suggestionZh: '删除该日志语句，或在输出前对敏感字段做脱敏掩码处理。',
       })
+    }
+
+    // 9. SSRF (Server-Side Request Forgery)
+    for (const ssrf of SSRF_PATTERNS) {
+      if (ssrf.regex.test(content)) {
+        ctx.emit({
+          ruleId: 'ssrf-risk',
+          domain: 'security',
+          severity: 'critical',
+          title: `Possible SSRF risk (${ssrf.label})`,
+          titleZh: `疑似 SSRF 服务端请求伪造风险（${ssrf.label}）`,
+          message: 'Passing untrusted URLs directly to server HTTP clients lets attackers probe internal networks or cloud metadata.',
+          messageZh: '将未校验的外部 URL 直接交给服务端请求函数，攻击者可探测内网服务或云元数据接口。',
+          filePath: file.path,
+          line: item.newLine,
+          snippet: snippetOf(content),
+          suggestion: 'Validate target URLs against an explicit HTTPS domain allowlist and block private/loopback/link-local IP ranges.',
+          suggestionZh: '使用显式域名白名单校验目标 URL，并拦截内网、回环及 169.254.169.254 等链路本地地址。',
+        })
+        break
+      }
+    }
+
+    // 10. Open Redirect
+    for (const redir of OPEN_REDIRECT_PATTERNS) {
+      if (redir.regex.test(content)) {
+        ctx.emit({
+          ruleId: 'open-redirect',
+          domain: 'security',
+          severity: 'high',
+          title: `Possible open redirect (${redir.label})`,
+          titleZh: `疑似开放重定向漏洞（${redir.label}）`,
+          message: 'Redirecting to unvalidated user-supplied URLs enables phishing and OAuth token theft.',
+          messageZh: '直接跳转到未经校验的外部参数 URL，容易被钓鱼攻击或 OAuth 令牌劫持利用。',
+          filePath: file.path,
+          line: item.newLine,
+          snippet: snippetOf(content),
+          suggestion: 'Allow only relative paths starting with "/" (not "//") or verify the host against a trusted allowlist.',
+          suggestionZh: '仅允许以单斜杠 "/" 开头的站内相对路径，或严格校验目标 Host 属于受信任白名单。',
+        })
+        break
+      }
+    }
+
+    // 11. NoSQL Injection & Mass Assignment
+    for (const nosql of NOSQL_MASS_ASSIGN_PATTERNS) {
+      if (nosql.regex.test(content)) {
+        ctx.emit({
+          ruleId: 'nosql-mass-assignment',
+          domain: 'security',
+          severity: 'critical',
+          title: `NoSQL injection / Mass Assignment (${nosql.label})`,
+          titleZh: `NoSQL 注入 / 批量赋值越权风险（${nosql.label}）`,
+          message: 'Passing raw req.body or req.query into DB models lets attackers overwrite privileged fields (e.g. role, isAdmin) or inject operators.',
+          messageZh: '直接把原始 req.body/req.query 透传给数据库或对象赋值，攻击者可篡改权限字段（如 isAdmin）或注入 $ne/$where 运算符。',
+          filePath: file.path,
+          line: item.newLine,
+          snippet: snippetOf(content),
+          suggestion: 'Explicitly pick and validate allowed fields with Zod/Valibot/Joi before querying or mutating records.',
+          suggestionZh: '使用 Zod/Joi 等校验库显式白名单提取允许字段后再入库或查询。',
+        })
+        break
+      }
+    }
+
+    // 12. ReDoS (Regular Expression Denial of Service)
+    for (const redos of REDOS_PATTERNS) {
+      if (redos.regex.test(content)) {
+        ctx.emit({
+          ruleId: 'redos-regex',
+          domain: 'security',
+          severity: 'high',
+          title: `ReDoS hazard (${redos.label})`,
+          titleZh: `ReDoS 正则拒绝服务风险（${redos.label}）`,
+          message: 'Dynamic untrusted regexes or nested quantifiers can cause catastrophic backtracking and freeze the event loop.',
+          messageZh: '外部输入动态构造正则或嵌套量词正则易触发灾难性回溯，单个恶意请求即可卡死服务线程。',
+          filePath: file.path,
+          line: item.newLine,
+          snippet: snippetOf(content),
+          suggestion: 'Escape user input before constructing RegExp, or rewrite nested quantifiers into linear-time patterns.',
+          suggestionZh: '对外部输入做正则转义后再构造，或将嵌套量词重写为线性时间匹配模式。',
+        })
+        break
+      }
     }
   }
 

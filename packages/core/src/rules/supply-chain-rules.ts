@@ -35,6 +35,10 @@ const CI_INJECTION_REGEX =
 
 const PACKAGE_LIFECYCLE_HOOK_REGEX = /"(?:preinstall|postinstall|install|prepare)"\s*:\s*"[^"]+"/
 
+const PACKAGE_UNPINNED_DEP_REGEX = /^\s*"[@a-z0-9_./-]+"\s*:\s*"(?:\*|latest|next)"\s*,?\s*$/i
+
+const WORKFLOW_UNPINNED_ACTION_REGEX = /\buses\s*:\s*[A-Za-z0-9_.-]+\/[A-Za-z0-9_./-]+@(?:main|master|HEAD)\b/i
+
 const PACKAGE_SENSITIVE_FIELD_REGEX =
   /"(?:dependencies|devDependencies|peerDependencies|optionalDependencies|scripts|exports|bin|overrides|resolutions)"\s*:|^\s*"(?!version"|schema")[@a-z0-9_./-]+"\s*:\s*"(?:[\^~>=<*]|file:|workspace:|npm:|git\+|\d+\.\d+\.\d+)/i
 
@@ -179,6 +183,21 @@ export function runSupplyChainRules(file: DiffFile, ctx: RuleContext): void {
           suggestion: 'Pass untrusted event values via an intermediate env: variable instead of direct ${{ }} interpolation.',
           suggestionZh: '先将事件字段绑定到中间 env 环境变量，再在脚本中引用引号包裹的环境变量。',
         })
+      } else if (WORKFLOW_UNPINNED_ACTION_REGEX.test(content)) {
+        ctx.emit({
+          ruleId: 'unpinned-dep-or-action',
+          domain: 'supply-chain',
+          severity: 'high',
+          title: 'GitHub Action pinned to mutable branch (@main / @master)',
+          titleZh: '第三方 GitHub Action 指向可变分支（@main / @master）',
+          message: 'Referencing a mutable branch lets upstream compromises inject code into your CI pipeline silently.',
+          messageZh: '直接引用 @main/@master 分支会让上游仓库的任意变更静默注入你的 CI 流水线。',
+          filePath: file.path,
+          line: item.newLine,
+          snippet: snippetOf(content),
+          suggestion: 'Pin third-party Actions to an immutable full commit SHA or verified major release tag.',
+          suggestionZh: '将第三方 Action 锁定为不可变的完整 Commit SHA 或经过校验的正式版本标签。',
+        })
       }
     }
 
@@ -216,6 +235,22 @@ export function runSupplyChainRules(file: DiffFile, ctx: RuleContext): void {
           snippet: snippetOf(content),
           suggestion: 'Audit the exact command executed by this lifecycle hook and confirm it is strictly required.',
           suggestionZh: '严格核查该钩子执行的具体脚本内容，确认非必要不引入安装期脚本。',
+        })
+      }
+      if (PACKAGE_UNPINNED_DEP_REGEX.test(content)) {
+        ctx.emit({
+          ruleId: 'unpinned-dep-or-action',
+          domain: 'supply-chain',
+          severity: 'medium',
+          title: 'Unpinned wildcard or "latest" dependency in package.json',
+          titleZh: 'package.json 中存在未锁版本依赖（"*" 或 "latest"）',
+          message: 'Floating "*" or "latest" versions break reproducible builds and expose you to sudden breaking or malicious releases.',
+          messageZh: '使用 "*" 或 "latest" 会破坏构建可复现性，并在依赖突发破坏性升级或投毒时直接中招。',
+          filePath: file.path,
+          line: item.newLine,
+          snippet: snippetOf(content),
+          suggestion: 'Pin an explicit semantic version range (e.g., "^1.2.3") and commit the lockfile.',
+          suggestionZh: '锁定明确的语义化版本范围（如 "^1.2.3"）并提交对应锁文件。',
         })
       }
       if (PACKAGE_SENSITIVE_FIELD_REGEX.test(content)) {

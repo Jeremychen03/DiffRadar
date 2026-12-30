@@ -4,15 +4,21 @@ import {
   AlertTriangle,
   ArrowUpRight,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
+  ClipboardCheck,
+  EyeOff,
   MessageSquare,
+  RotateCcw,
   ShieldAlert,
   Trash2,
 } from 'lucide-vue-next'
 import type { RiskDomain, Severity } from '@diffradar/core'
 import { useRadarStore } from '../composables/useRadarStore'
+import SpecCheckPanel from './SpecCheckPanel.vue'
 
 const store = useRadarStore()
-const activeTab = ref<'risks' | 'comments'>('risks')
+const showDismissed = ref(false)
 
 function domainLabel(domain: RiskDomain): string {
   const map: Record<RiskDomain, string> = {
@@ -34,15 +40,15 @@ function severityClass(sev: Severity): string {
 }
 
 const severityFilters = computed<Array<{ key: Severity | 'all'; label: string; count: number }>>(() => [
-  { key: 'all', label: store.t('all'), count: store.report.value.findings.length },
-  { key: 'critical', label: store.t('critical'), count: store.report.value.summary.criticalCount },
-  { key: 'high', label: store.t('high'), count: store.report.value.summary.highCount },
-  { key: 'medium', label: store.t('medium'), count: store.report.value.summary.mediumCount },
-  { key: 'low', label: store.t('low'), count: store.report.value.summary.lowCount },
+  { key: 'all', label: store.t('all'), count: store.activeFindings.value.length },
+  { key: 'critical', label: store.t('critical'), count: store.activeSeverityCounts.value.critical },
+  { key: 'high', label: store.t('high'), count: store.activeSeverityCounts.value.high },
+  { key: 'medium', label: store.t('medium'), count: store.activeSeverityCounts.value.medium },
+  { key: 'low', label: store.t('low'), count: store.activeSeverityCounts.value.low },
 ])
 
 const activeDomains = computed<Array<{ key: RiskDomain; label: string; count: number }>>(() => {
-  const counts = store.report.value.summary.domainCounts
+  const counts = store.activeDomainCounts.value
   const order: RiskDomain[] = ['security', 'supply-chain', 'testing', 'ai-slop', 'breaking', 'reliability']
   return order
     .filter((d) => counts[d] > 0)
@@ -66,43 +72,63 @@ function jumpTo(filePath: string, line: number | null) {
     data-tour="risk-panel"
     class="pane-right-resizable flex h-full w-full flex-col border-t border-[var(--border-subtle)] bg-[var(--bg-subtle)] lg:shrink-0 lg:border-t-0"
   >
-    <!-- Inspector Tabs -->
-    <div class="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 pt-2.5">
+    <!-- Inspector Tabs: Risk Radar / Spec Check / Notes -->
+    <div class="flex items-center justify-between border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2.5 pt-2.5">
       <h2 class="sr-only">{{ store.t('riskRadar') }}</h2>
-      <div class="flex gap-2" role="tablist">
+      <div class="flex gap-1" role="tablist">
         <button
           type="button"
-          class="flex cursor-pointer items-center gap-1.5 border-b-2 px-2.5 pb-2.5 text-[13px] font-semibold transition-colors"
+          role="tab"
+          :aria-selected="store.rightPanelTab.value === 'risks'"
+          class="flex cursor-pointer items-center gap-1.5 border-b-2 px-2 pb-2.5 text-[12.5px] font-semibold transition-colors"
           :class="
-            activeTab === 'risks'
+            store.rightPanelTab.value === 'risks'
               ? 'border-[var(--accent-solid)] text-[var(--text-primary)]'
               : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           "
-          @click="activeTab = 'risks'"
+          @click="store.rightPanelTab.value = 'risks'"
         >
-          <ShieldAlert class="h-4 w-4" />
+          <ShieldAlert class="h-3.5 w-3.5" aria-hidden="true" />
           <span>{{ store.t('riskRadar') }}</span>
           <span
-            class="rounded-md bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[var(--text-secondary)]"
+            class="rounded-md bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-[var(--text-secondary)]"
           >
-            {{ store.report.value.findings.length }}
+            {{ store.activeFindings.value.length }}
           </span>
         </button>
 
         <button
           type="button"
-          class="flex cursor-pointer items-center gap-1.5 border-b-2 px-2.5 pb-2.5 text-[13px] font-semibold transition-colors"
+          role="tab"
+          :aria-selected="store.rightPanelTab.value === 'spec'"
+          class="flex cursor-pointer items-center gap-1.5 border-b-2 px-2 pb-2.5 text-[12.5px] font-semibold transition-colors"
           :class="
-            activeTab === 'comments'
+            store.rightPanelTab.value === 'spec'
               ? 'border-[var(--accent-solid)] text-[var(--text-primary)]'
               : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
           "
-          @click="activeTab = 'comments'"
+          @click="store.rightPanelTab.value = 'spec'"
         >
-          <MessageSquare class="h-4 w-4" />
+          <ClipboardCheck class="h-3.5 w-3.5" aria-hidden="true" />
+          <span>{{ store.t('specCheckTab') }}</span>
+        </button>
+
+        <button
+          type="button"
+          role="tab"
+          :aria-selected="store.rightPanelTab.value === 'comments'"
+          class="flex cursor-pointer items-center gap-1.5 border-b-2 px-2 pb-2.5 text-[12.5px] font-semibold transition-colors"
+          :class="
+            store.rightPanelTab.value === 'comments'
+              ? 'border-[var(--accent-solid)] text-[var(--text-primary)]'
+              : 'border-transparent text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+          "
+          @click="store.rightPanelTab.value = 'comments'"
+        >
+          <MessageSquare class="h-3.5 w-3.5" aria-hidden="true" />
           <span>{{ store.t('reviewNotes') }}</span>
           <span
-            class="rounded-md bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[11px] font-bold text-[var(--text-secondary)]"
+            class="rounded-md bg-[var(--bg-elevated)] px-1.5 py-0.5 font-mono text-[10.5px] font-bold text-[var(--text-secondary)]"
           >
             {{ store.comments.value.length }}
           </span>
@@ -111,7 +137,7 @@ function jumpTo(filePath: string, line: number | null) {
     </div>
 
     <!-- RISK RADAR TAB -->
-    <template v-if="activeTab === 'risks'">
+    <template v-if="store.rightPanelTab.value === 'risks'">
       <!-- Compact Severity Filter & Prompt Selection Bar -->
       <div class="space-y-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3.5 py-2.5">
         <div class="flex flex-wrap gap-1.5">
@@ -165,11 +191,11 @@ function jumpTo(filePath: string, line: number | null) {
         </div>
 
         <div
-          v-if="store.report.value.findings.length > 0"
+          v-if="store.activeFindings.value.length > 0"
           class="flex items-center justify-between text-[12px] text-[var(--text-muted)]"
         >
           <span>
-            {{ store.selectedFindingIds.value.size }} / {{ store.report.value.findings.length }}
+            {{ store.selectedFindingIds.value.size }} / {{ store.activeFindings.value.length }}
             {{ store.t('addToPrompt') }}
           </span>
           <div class="flex items-center gap-3">
@@ -232,14 +258,25 @@ function jumpTo(filePath: string, line: number | null) {
                   </span>
                 </div>
 
-                <button
-                  type="button"
-                  class="inline-flex cursor-pointer items-center gap-0.5 font-mono text-[11.5px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline"
-                  @click="jumpTo(finding.filePath, finding.line)"
-                >
-                  <span>{{ shortFileName(finding.filePath) }}{{ finding.line ? `:${finding.line}` : '' }}</span>
-                  <ArrowUpRight class="h-3.5 w-3.5" />
-                </button>
+                <div class="flex shrink-0 items-center gap-1">
+                  <button
+                    type="button"
+                    class="inline-flex cursor-pointer items-center gap-0.5 font-mono text-[11.5px] font-medium text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:underline"
+                    @click="jumpTo(finding.filePath, finding.line)"
+                  >
+                    <span>{{ shortFileName(finding.filePath) }}{{ finding.line ? `:${finding.line}` : '' }}</span>
+                    <ArrowUpRight class="h-3.5 w-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    class="flex h-6 w-6 cursor-pointer items-center justify-center rounded text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-elevated)] hover:text-[var(--text-primary)]"
+                    :title="store.t('dismissFinding')"
+                    :aria-label="`${store.t('dismissFinding')} ${finding.id}`"
+                    @click="store.dismissFinding(finding.id)"
+                  >
+                    <EyeOff class="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
               </div>
 
               <h3 class="mt-2 text-[13px] font-semibold leading-snug text-[var(--text-primary)]">
@@ -260,8 +297,50 @@ function jumpTo(filePath: string, line: number | null) {
             </div>
           </div>
         </article>
+
+        <!-- Collapsible Dismissed False-Positives Drawer -->
+        <div
+          v-if="store.dismissedFindings.value.length > 0"
+          class="rounded-xl border border-dashed border-[var(--border-strong)] bg-[var(--bg-surface)]/70 p-2.5"
+        >
+          <button
+            type="button"
+            class="flex w-full cursor-pointer items-center justify-between text-[12px] font-semibold text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+            :aria-expanded="showDismissed"
+            @click="showDismissed = !showDismissed"
+          >
+            <span class="flex items-center gap-1.5">
+              <ChevronDown v-if="showDismissed" class="h-3.5 w-3.5" aria-hidden="true" />
+              <ChevronRight v-else class="h-3.5 w-3.5" aria-hidden="true" />
+              <span>{{ store.t('dismissedSection') }} ({{ store.dismissedFindings.value.length }})</span>
+            </span>
+          </button>
+
+          <div v-if="showDismissed" class="mt-2 space-y-1.5 border-t border-[var(--border-subtle)] pt-2">
+            <div
+              v-for="item in store.dismissedFindings.value"
+              :key="item.id"
+              class="flex items-center justify-between gap-2 rounded-lg bg-[var(--bg-subtle)] px-2.5 py-1.5 text-[11.5px]"
+            >
+              <span class="truncate text-[var(--text-muted)] line-through">
+                {{ store.locale.value === 'zh' ? item.titleZh : item.title }}
+              </span>
+              <button
+                type="button"
+                class="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent-solid)] hover:text-[var(--text-primary)]"
+                @click="store.restoreFinding(item.id)"
+              >
+                <RotateCcw class="h-3 w-3" aria-hidden="true" />
+                <span>{{ store.t('restoreFinding') }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
       </div>
     </template>
+
+    <!-- SPEC / REQUIREMENT CHECK TAB -->
+    <SpecCheckPanel v-else-if="store.rightPanelTab.value === 'spec'" />
 
     <!-- REVIEW COMMENTS TAB -->
     <div v-else class="flex-1 space-y-2.5 overflow-y-auto p-3">

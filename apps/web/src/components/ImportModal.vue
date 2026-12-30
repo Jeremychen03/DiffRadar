@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-import { Check, Copy, Eye, EyeOff, FileCode, Github, Loader2, Terminal, Upload, X } from 'lucide-vue-next'
+import { Bookmark, Check, Copy, Eye, EyeOff, FileCode, Github, Loader2, Terminal, Upload, X } from 'lucide-vue-next'
 import { useDialogFocus } from '../composables/useDialogFocus'
 import { useRadarStore } from '../composables/useRadarStore'
 
@@ -37,6 +37,9 @@ const CLI_SNIPPETS = [
 
 const GH_ACTION_SNIPPET = `- name: DiffRadar Security & AI Risk Gate
   run: npx diffradar --base origin/\${{ github.base_ref }} --ci --fail-on high`
+
+const BOOKMARKLET_HREF =
+  "javascript:(()=>{const u=location.href;if(/github\\.com\\/[^/]+\\/[^/]+\\/(pull\\/\\d+|commit\\/[a-f0-9]+|compare\\/)/i.test(u)){window.open('https://jeremychen03.github.io/DiffRadar/?pr='+encodeURIComponent(u),'_blank')}else{alert('Open any GitHub PR, Commit, or Compare page first.')}})()"
 
 async function copySnippet(key: string, text: string) {
   try {
@@ -252,6 +255,39 @@ async function handleFileChange(event: Event) {
                 <Loader2 v-if="store.isLoadingPr.value" class="h-4 w-4 animate-spin" aria-hidden="true" />
                 <span>{{ store.t('loadPr') }}</span>
               </button>
+            </div>
+
+            <!-- 1-Click GitHub PR Bookmarklet -->
+            <div class="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-subtle)] p-3">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--text-primary)]">
+                    <Bookmark class="h-3.5 w-3.5" style="color: var(--accent-solid)" aria-hidden="true" />
+                    <span>{{ store.t('bookmarkletTitle') }}</span>
+                  </div>
+                  <p class="mt-0.5 text-[11.5px] leading-snug text-[var(--text-muted)]">
+                    {{ store.t('bookmarkletHint') }}
+                  </p>
+                </div>
+                <div class="flex shrink-0 items-center gap-1.5">
+                  <a
+                    :href="BOOKMARKLET_HREF"
+                    class="accent-pill inline-flex cursor-grab items-center gap-1 rounded-lg border px-2.5 py-1 text-[11.5px] font-semibold no-underline"
+                    @click.prevent="copySnippet('bookmarklet', BOOKMARKLET_HREF)"
+                  >
+                    {{ store.t('bookmarkletBtn') }}
+                  </a>
+                  <button
+                    type="button"
+                    class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] px-2 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)]"
+                    @click="copySnippet('bookmarklet', BOOKMARKLET_HREF)"
+                  >
+                    <Check v-if="copiedSnippetKey === 'bookmarklet'" class="h-3 w-3" style="color: var(--accent-solid)" aria-hidden="true" />
+                    <Copy v-else class="h-3 w-3" aria-hidden="true" />
+                    <span>{{ copiedSnippetKey === 'bookmarklet' ? store.t('copied') : 'Copy' }}</span>
+                  </button>
+                </div>
+              </div>
             </div>
           </form>
 

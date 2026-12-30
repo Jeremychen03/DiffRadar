@@ -2,9 +2,12 @@ import { computed, ref } from 'vue'
 import {
   analyzeDiff,
   buildAgentPrompt,
+  buildSpecVerificationPrompt,
+  computeOverallHealth,
   estimateTokens,
   fetchGitHubPullRequest,
   SAMPLE_PRESETS,
+  SEVERITY_ORDER,
   type CommentTag,
   type FileCategory,
   type PromptTarget,
@@ -18,11 +21,16 @@ import { translate, type Locale, type MessageKey } from '../i18n'
 export type MainViewMode = 'diff' | 'graph' | 'split'
 export type DiffLayoutMode = 'unified' | 'split'
 export type FileFilterMode = 'all' | 'risky' | 'unviewed'
+export type RightPanelTab = 'risks' | 'spec' | 'comments'
+export type SpecItemStatus = 'pending' | 'pass' | 'fail'
 
 interface PersistedDraft {
   comments: ReviewComment[]
   viewedPaths: string[]
   selectedFindingIds: string[]
+  dismissedFindingIds?: string[]
+  specText?: string
+  specStatuses?: Record<string, SpecItemStatus>
 }
 
 interface PersistedLayout {
@@ -69,6 +77,7 @@ const mainViewMode = ref<MainViewMode>('diff')
 const diffLayoutMode = ref<DiffLayoutMode>('unified')
 const isLeftSidebarOpen = ref<boolean>(true)
 const isRightPanelOpen = ref<boolean>(true)
+const rightPanelTab = ref<RightPanelTab>('risks')
 
 const leftSidebarWidth = ref<number>(DEFAULT_LAYOUT.leftSidebarWidth)
 const rightPanelWidth = ref<number>(DEFAULT_LAYOUT.rightPanelWidth)
@@ -85,9 +94,12 @@ const activeDomainFilter = ref<RiskDomain | 'all'>('all')
 
 const comments = ref<ReviewComment[]>([])
 const viewedFilePaths = ref<Set<string>>(new Set())
+const dismissedFindingIds = ref<Set<string>>(new Set())
 const selectedFindingIds = ref<Set<string>>(
   new Set(report.value.findings.filter((f) => f.severity !== 'low').map((f) => f.id)),
 )
+const specText = ref<string>(report.value.meta.description ?? '')
+const specStatuses = ref<Record<string, SpecItemStatus>>({})
 
 const isPromptDrawerOpen = ref(false)
 const isImportModalOpen = ref(false)
@@ -118,6 +130,9 @@ function saveCurrentDraft() {
       comments: comments.value,
       viewedPaths: Array.from(viewedFilePaths.value),
       selectedFindingIds: Array.from(selectedFindingIds.value),
+      dismissedFindingIds: Array.from(dismissedFindingIds.value),
+      specText: specText.value,
+      specStatuses: specStatuses.value,
     }
     window.localStorage.setItem(key, JSON.stringify(payload))
   } catch {
@@ -135,6 +150,10 @@ function loadDraftForReport(nextReport: RadarReport, sampleId: string | null): P
       comments: Array.isArray(parsed.comments) ? parsed.comments : [],
       viewedPaths: Array.isArray(parsed.viewedPaths) ? parsed.viewedPaths : [],
       selectedFindingIds: Array.isArray(parsed.selectedFindingIds) ? parsed.selectedFindingIds : [],
+      dismissedFindingIds: Array.isArray(parsed.dismissedFindingIds) ? parsed.dismissedFindingIds : [],
+      specText: typeof parsed.specText === 'string' ? parsed.specText : undefined,
+      specStatuses:
+        parsed.specStatuses && typeof parsed.specStatuses === 'object' ? parsed.specStatuses : {},
     }
   } catch {
     return null
@@ -222,9 +241,14 @@ function hydratePreferences() {
     const validFindingIds = new Set(report.value.findings.map((f) => f.id))
     comments.value = draft.comments.filter((c) => validPaths.has(c.filePath))
     viewedFilePaths.value = new Set(draft.viewedPaths.filter((p) => validPaths.has(p)))
+    dismissedFindingIds.value = new Set((draft.dismissedFindingIds ?? []).filter((id) => validFindingIds.has(id)))
     if (draft.selectedFindingIds.length > 0) {
-      selectedFindingIds.value = new Set(draft.selectedFindingIds.filter((id) => validFindingIds.has(id)))
+      selectedFindingIds.value = new Set(
+        draft.selectedFindingIds.filter((id) => validFindingIds.has(id) && !dismissedFindingIds.value.has(id)),
+      )
     }
+    specText.value = draft.specText !== undefined ? draft.specText : (report.value.meta.description ?? '')
+    specStatuses.value = draft.specStatuses ?? {}
   }
 
   // Keep first-visit auto-opening interactive tour (skip only when landing on a shared deep link)
@@ -278,17 +302,29 @@ function applyNewReport(nextReport: RadarReport, sampleId: string | null) {
   if (draft) {
     comments.value = draft.comments.filter((c) => validPaths.has(c.filePath))
     viewedFilePaths.value = new Set(draft.viewedPaths.filter((p) => validPaths.has(p)))
-    const restoredFindings = draft.selectedFindingIds.filter((id) => validFindingIds.has(id))
+    dismissedFindingIds.value = new Set((draft.dismissedFindingIds ?? []).filter((id) => validFindingIds.has(id)))
+    const restoredFindings = draft.selectedFindingIds.filter(
+      (id) => validFindingIds.has(id) && !dismissedFindingIds.value.has(id),
+    )
     selectedFindingIds.value =
       restoredFindings.length > 0
         ? new Set(restoredFindings)
-        : new Set(nextReport.findings.filter((f) => f.severity !== 'low').map((f) => f.id))
+        : new Set(
+            nextReport.findings
+              .filter((f) => f.severity !== 'low' && !dismissedFindingIds.value.has(f.id))
+              .map((f) => f.id),
+          )
+    specText.value = draft.specText !== undefined ? draft.specText : (nextReport.meta.description ?? '')
+    specStatuses.value = draft.specStatuses ?? {}
   } else {
     comments.value = []
     viewedFilePaths.value = new Set()
+    dismissedFindingIds.value = new Set()
     selectedFindingIds.value = new Set(
       nextReport.findings.filter((f) => f.severity !== 'low').map((f) => f.id),
     )
+    specText.value = nextReport.meta.description ?? ''
+    specStatuses.value = {}
   }
 }
 
@@ -444,13 +480,34 @@ export function useRadarStore() {
     }
   }
 
+  const activeFindings = computed(() =>
+    report.value.findings.filter((f) => !dismissedFindingIds.value.has(f.id)),
+  )
+
+  const activeFileStatsMap = computed(() => {
+    const map = new Map<string, { count: number; maxSeverity: Severity | null }>()
+    for (const f of activeFindings.value) {
+      const entry = map.get(f.filePath) ?? { count: 0, maxSeverity: null }
+      entry.count++
+      if (!entry.maxSeverity || SEVERITY_ORDER[f.severity] > SEVERITY_ORDER[entry.maxSeverity]) {
+        entry.maxSeverity = f.severity
+      }
+      map.set(f.filePath, entry)
+    }
+    return map
+  })
+
+  const getFileFindingStats = (filePath: string) =>
+    activeFileStatsMap.value.get(filePath) ?? { count: 0, maxSeverity: null }
+
   const filteredFiles = computed(() => {
     const q = searchQuery.value.trim().toLowerCase()
     return report.value.files.filter((file) => {
       if (activeCategory.value !== 'all' && file.category !== activeCategory.value) return false
-      if (fileFilterMode.value === 'risky' && file.findingsCount === 0) return false
+      const stats = getFileFindingStats(file.path)
+      if (fileFilterMode.value === 'risky' && stats.count === 0) return false
       if (fileFilterMode.value === 'unviewed' && viewedFilePaths.value.has(file.path)) return false
-      if (activeSeverityFilter.value !== 'all' && file.maxSeverity !== activeSeverityFilter.value) {
+      if (activeSeverityFilter.value !== 'all' && stats.maxSeverity !== activeSeverityFilter.value) {
         return false
       }
       if (q && !file.path.toLowerCase().includes(q)) return false
@@ -458,7 +515,9 @@ export function useRadarStore() {
     })
   })
 
-  const riskyFileCount = computed(() => report.value.files.filter((f) => f.findingsCount > 0).length)
+  const riskyFileCount = computed(
+    () => report.value.files.filter((f) => getFileFindingStats(f.path).count > 0).length,
+  )
   const unviewedFileCount = computed(() => Math.max(0, report.value.files.length - viewedCount.value))
 
   const setLeftSidebarWidth = (px: number) => {
@@ -503,8 +562,37 @@ export function useRadarStore() {
     saveLayoutPrefs()
   }
 
+  const dismissedFindings = computed(() =>
+    report.value.findings.filter((f) => dismissedFindingIds.value.has(f.id)),
+  )
+
+  const effectiveHealth = computed(() => computeOverallHealth(activeFindings.value))
+
+  const activeSeverityCounts = computed(() => {
+    const counts = { critical: 0, high: 0, medium: 0, low: 0 }
+    for (const f of activeFindings.value) {
+      counts[f.severity]++
+    }
+    return counts
+  })
+
+  const activeDomainCounts = computed<Record<RiskDomain, number>>(() => {
+    const counts: Record<RiskDomain, number> = {
+      security: 0,
+      'supply-chain': 0,
+      testing: 0,
+      'ai-slop': 0,
+      breaking: 0,
+      reliability: 0,
+    }
+    for (const f of activeFindings.value) {
+      counts[f.domain]++
+    }
+    return counts
+  })
+
   const filteredFindings = computed(() => {
-    return report.value.findings.filter((f) => {
+    return activeFindings.value.filter((f) => {
       if (activeSeverityFilter.value !== 'all' && f.severity !== activeSeverityFilter.value) {
         return false
       }
@@ -514,6 +602,49 @@ export function useRadarStore() {
       return true
     })
   })
+
+  const dismissFinding = (findingId: string) => {
+    const nextDismissed = new Set(dismissedFindingIds.value)
+    nextDismissed.add(findingId)
+    dismissedFindingIds.value = nextDismissed
+    if (selectedFindingIds.value.has(findingId)) {
+      const nextSel = new Set(selectedFindingIds.value)
+      nextSel.delete(findingId)
+      selectedFindingIds.value = nextSel
+    }
+    saveCurrentDraft()
+  }
+
+  const restoreFinding = (findingId: string) => {
+    const nextDismissed = new Set(dismissedFindingIds.value)
+    nextDismissed.delete(findingId)
+    dismissedFindingIds.value = nextDismissed
+    const target = report.value.findings.find((f) => f.id === findingId)
+    if (target && target.severity !== 'low') {
+      const nextSel = new Set(selectedFindingIds.value)
+      nextSel.add(findingId)
+      selectedFindingIds.value = nextSel
+    }
+    saveCurrentDraft()
+  }
+
+  const setSpecText = (value: string) => {
+    specText.value = value
+    saveCurrentDraft()
+  }
+
+  const cycleSpecStatus = (itemId: string) => {
+    const cur = specStatuses.value[itemId] ?? 'pending'
+    const next: SpecItemStatus = cur === 'pending' ? 'pass' : cur === 'pass' ? 'fail' : 'pending'
+    specStatuses.value = { ...specStatuses.value, [itemId]: next }
+    saveCurrentDraft()
+  }
+
+  const compiledSpecPrompt = computed(() =>
+    buildSpecVerificationPrompt(report.value, specText.value, locale.value),
+  )
+
+  const specPromptTokenCount = computed(() => estimateTokens(compiledSpecPrompt.value))
 
   const selectedFile = computed(() => {
     return report.value.files.find((f) => f.path === selectedFilePath.value) ?? report.value.files[0] ?? null
@@ -573,7 +704,7 @@ export function useRadarStore() {
   }
 
   const selectAllFindings = () => {
-    selectedFindingIds.value = new Set(report.value.findings.map((f) => f.id))
+    selectedFindingIds.value = new Set(activeFindings.value.map((f) => f.id))
     saveCurrentDraft()
   }
 
@@ -644,6 +775,7 @@ export function useRadarStore() {
     diffLayoutMode,
     isLeftSidebarOpen,
     isRightPanelOpen,
+    rightPanelTab,
     leftSidebarWidth,
     rightPanelWidth,
     graphSplitRatio,
@@ -657,7 +789,10 @@ export function useRadarStore() {
     activeDomainFilter,
     comments,
     viewedFilePaths,
+    dismissedFindingIds,
     selectedFindingIds,
+    specText,
+    specStatuses,
     isPromptDrawerOpen,
     isImportModalOpen,
     isGuideOpen,
@@ -669,6 +804,11 @@ export function useRadarStore() {
     loadError,
     // derived
     filteredFiles,
+    activeFindings,
+    dismissedFindings,
+    effectiveHealth,
+    activeSeverityCounts,
+    activeDomainCounts,
     filteredFindings,
     selectedFile,
     viewedCount,
@@ -677,6 +817,8 @@ export function useRadarStore() {
     compiledPrompt,
     promptTokenCount,
     promptItemCount,
+    compiledSpecPrompt,
+    specPromptTokenCount,
     // actions
     t,
     hydratePreferences,
@@ -693,9 +835,14 @@ export function useRadarStore() {
     toggleFileViewed,
     selectFile,
     selectAdjacentFile,
+    getFileFindingStats,
     toggleFindingSelection,
     selectAllFindings,
     clearSelectedFindings,
+    dismissFinding,
+    restoreFinding,
+    setSpecText,
+    cycleSpecStatus,
     addComment,
     removeComment,
     openGuide,

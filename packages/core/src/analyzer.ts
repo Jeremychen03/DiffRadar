@@ -23,7 +23,7 @@ function matchesIgnore(filePath: string, patterns: string[]): boolean {
 /**
  * Main entry point for DiffRadar static analysis.
  * Takes a raw unified git diff string and produces a complete RadarReport
- * containing parsed files, semantic buckets, 24-rule static risk findings,
+ * containing parsed files, semantic buckets, 32-rule static risk findings,
  * impact graph, and an overall 0-100 health score.
  */
 export function analyzeDiff(
@@ -37,7 +37,7 @@ export function analyzeDiff(
     ignorePatterns.length > 0
       ? parsedFiles.filter((f) => !matchesIgnore(f.path, ignorePatterns))
       : parsedFiles
-  const findings = runRiskAnalysis(files)
+  const findings = runRiskAnalysis(files, meta)
   const graph = buildImpactGraph(files)
   const { score, grade } = computeOverallHealth(findings)
 

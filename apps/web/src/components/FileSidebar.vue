@@ -166,11 +166,11 @@ function splitFilePath(fullPath: string): { name: string; dir: string } {
                     {{ store.t('generatedBadge') }}
                   </span>
                   <span
-                    v-if="file.findingsCount > 0"
+                    v-if="store.getFileFindingStats(file.path).count > 0"
                     class="rounded-md border px-1.5 py-0.5 font-mono text-[11px] font-bold leading-none"
-                    :class="severityClass(file.maxSeverity)"
+                    :class="severityClass(store.getFileFindingStats(file.path).maxSeverity)"
                   >
-                    {{ file.findingsCount }}
+                    {{ store.getFileFindingStats(file.path).count }}
                   </span>
                 </div>
               </div>

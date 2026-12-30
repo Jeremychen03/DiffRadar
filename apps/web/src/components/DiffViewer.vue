@@ -8,6 +8,7 @@ import {
   ChevronRight,
   Columns2,
   Copy,
+  EyeOff,
   FileArchive,
   MessageSquarePlus,
   Minus,
@@ -153,7 +154,7 @@ const renderedHtmlMap = computed<Record<string, string>>(() => {
 
 const findingsForFile = computed(() => {
   if (!file.value) return []
-  return store.report.value.findings.filter((f) => f.filePath === file.value!.path)
+  return store.activeFindings.value.filter((f) => f.filePath === file.value!.path)
 })
 
 const findingsByNewLine = computed(() => {
@@ -707,6 +708,15 @@ function severityClass(sev: Severity): string {
                         >
                           <MessageSquarePlus class="h-3 w-3" aria-hidden="true" />
                           <span>{{ store.t('addComment') }}</span>
+                        </button>
+                        <button
+                          type="button"
+                          class="flex cursor-pointer items-center justify-center rounded border border-current/35 bg-[var(--bg-surface)]/80 px-1.5 py-0.5 text-[11.5px] font-semibold hover:bg-[var(--bg-surface)]"
+                          :title="store.t('dismissFinding')"
+                          :aria-label="`${store.t('dismissFinding')} ${finding.id}`"
+                          @click="store.dismissFinding(finding.id)"
+                        >
+                          <EyeOff class="h-3 w-3" aria-hidden="true" />
                         </button>
                       </div>
                     </div>

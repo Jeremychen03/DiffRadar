@@ -126,4 +126,51 @@ new file mode 100644
     const findings = runRiskAnalysis(files)
     expect(findings.some((f) => f.ruleId === 'path-traversal-deser')).toBe(false)
   })
+
+  it('detects v0.4.0 rules: SSRF, VITE_ secret exposure, open redirect, NoSQL/mass assignment, ReDoS, unpinned deps/actions, dev bypass, unbounded loop, and scope drift', () => {
+    const raw = `diff --git a/src/api/proxy.ts b/src/api/proxy.ts
+new file mode 100644
+--- /dev/null
++++ b/src/api/proxy.ts
+@@ -0,0 +1,22 @@
++export async function handler(req: any, res: any, User: any) {
++  const resp = await fetch(req.query.targetUrl)
++  const apiKey = import.meta.env.VITE_STRIPE_SECRET
++  const user = await User.create(req.body)
++  const re = new RegExp(req.query.pattern)
++  const bad = /(a+)+$/
++  const devUrl = 'http://localhost:3000/internal'
++  if (true) return res.redirect(req.query.next)
++  while (true) {
++    console.info(resp, apiKey, user, re, bad, devUrl)
++  }
++}
+diff --git a/package.json b/package.json
+--- a/package.json
++++ b/package.json
+@@ -2,3 +2,4 @@
+   "dependencies": {
++    "lodash": "latest"
+   }
+diff --git a/.github/workflows/deploy.yml b/.github/workflows/deploy.yml
+--- a/.github/workflows/deploy.yml
++++ b/.github/workflows/deploy.yml
+@@ -4,3 +4,4 @@
+     steps:
++      - uses: some-org/custom-action@main
+`
+    const files = parseUnifiedDiff(raw)
+    const findings = runRiskAnalysis(files, { title: 'docs: update deployment guide' })
+    const ruleIds = new Set(findings.map((f) => f.ruleId))
+
+    expect(ruleIds.has('ssrf-risk')).toBe(true)
+    expect(ruleIds.has('client-env-secret-leak')).toBe(true)
+    expect(ruleIds.has('open-redirect')).toBe(true)
+    expect(ruleIds.has('nosql-mass-assignment')).toBe(true)
+    expect(ruleIds.has('redos-regex')).toBe(true)
+    expect(ruleIds.has('dev-bypass-leftover')).toBe(true)
+    expect(ruleIds.has('unpinned-dep-or-action')).toBe(true)
+    expect(ruleIds.has('resource-leak-or-hotspot')).toBe(true)
+    expect(ruleIds.has('scope-drift')).toBe(true)
+  })
 })

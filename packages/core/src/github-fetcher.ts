@@ -13,6 +13,7 @@ export interface ParsedGitHubPrRef {
 
 interface GitHubPrApiResponse {
   title: string
+  body?: string | null
   html_url: string
   user?: { login?: string }
   base?: { ref?: string }
@@ -228,6 +229,7 @@ export async function fetchGitHubPullRequest(
       rawDiff,
       meta: {
         title: prData.title || `${parsed.owner}/${parsed.repo}#${parsed.prNumber}`,
+        description: prData.body?.trim() || undefined,
         source: 'github-pr',
         url: prData.html_url || `https://github.com/${parsed.owner}/${parsed.repo}/pull/${parsed.prNumber}`,
         author: prData.user?.login,
@@ -252,11 +254,14 @@ export async function fetchGitHubPullRequest(
       warnings.push(`${omittedPatches} large/generated file(s) had patch text omitted by GitHub API.`)
     }
 
-    const firstLine = (data.commit?.message ?? '').split('\n')[0]?.trim()
+    const commitLines = (data.commit?.message ?? '').split('\n')
+    const firstLine = commitLines[0]?.trim()
+    const commitBody = commitLines.slice(1).join('\n').trim()
     return {
       rawDiff,
       meta: {
         title: firstLine || `Commit ${parsed.sha.slice(0, 7)}`,
+        description: commitBody || undefined,
         source: 'github-pr',
         url: data.html_url || `https://github.com/${parsed.owner}/${parsed.repo}/commit/${parsed.sha}`,
         author: data.author?.login,

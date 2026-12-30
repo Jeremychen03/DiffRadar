@@ -26,6 +26,13 @@ const TODO_MARKER_REGEX = /\b(?:TODO|FIXME|HACK|XXX)\b/
 const DEBUG_LEFTOVER_REGEX =
   /\bconsole\.(?:log|debug|trace)\s*\(|\bdebugger\b|\bbreakpoint\s*\(|\bpdb\.set_trace\s*\(|\bwindow\.alert\s*\(/
 
+const DEV_LOCALHOST_REGEX = /['"`]https?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0)(?::\d+)?(?:\/[^'"`]*)?['"`]/i
+
+const DEV_AUTH_BYPASS_REGEX =
+  /\bif\s*\(\s*true\s*\)\s*(?:\{?\s*return\b|return\b)|\breturn\s+true\s*;?\s*\/\/[^\n]*(?:bypass|skip|temp|hack|debug|todo)/i
+
+const INFINITE_LOOP_REGEX = /\bwhile\s*\(\s*(?:true|1)\s*\)|\bfor\s*\(\s*;\s*;\s*\)/
+
 const DESTRUCTIVE_MIGRATION_PATTERNS: Array<{ label: string; regex: RegExp }> = [
   { label: 'DROP TABLE / DATABASE / COLUMN', regex: /\bDROP\s+(?:TABLE|DATABASE|SCHEMA|COLUMN)\b/i },
   { label: 'TRUNCATE TABLE', regex: /\bTRUNCATE\s+TABLE\b/i },
@@ -127,6 +134,7 @@ export function runQualityRules(
   let addedEventListener = false
   let hasListenerCleanup = false
   let eventListenerLine: number | null = null
+  let devBypassCount = 0
 
   for (let idx = 0; idx < lines.length; idx++) {
     const item = lines[idx]!
@@ -274,6 +282,46 @@ export function runQualityRules(
       })
     }
 
+    // 19b. Hardcoded localhost URL or temporary auth bypass left in production code
+    if (!commentLine && file.category !== 'test' && file.category !== 'config' && devBypassCount < 2) {
+      if (DEV_AUTH_BYPASS_REGEX.test(content)) {
+        devBypassCount++
+        ctx.emit({
+          ruleId: 'dev-bypass-leftover',
+          domain: 'ai-slop',
+          severity: 'high',
+          title: 'Temporary hardcoded bypass condition left in production code',
+          titleZh: '生产代码残留临时硬编码旁路条件（if (true) / return true bypass）',
+          message: 'A hardcoded truthy guard or temporary bypass shortcut can disable authentication or validation checks.',
+          messageZh: '检测到硬编码恒真分支或临时跳过注释，极易导致鉴权或业务校验形同虚设。',
+          filePath: file.path,
+          line: item.newLine,
+          snippet: snippetOf(content),
+          suggestion: 'Remove the temporary bypass and restore the real guard condition.',
+          suggestionZh: '移除临时绕过代码，恢复真实的条件校验逻辑。',
+        })
+      } else if (
+        DEV_LOCALHOST_REGEX.test(content) &&
+        !/\b(?:process\.env|import\.meta\.env|os\.environ|ENV\[)/.test(content)
+      ) {
+        devBypassCount++
+        ctx.emit({
+          ruleId: 'dev-bypass-leftover',
+          domain: 'ai-slop',
+          severity: 'medium',
+          title: 'Hardcoded localhost / 127.0.0.1 endpoint in production code',
+          titleZh: '生产代码硬编码本地调试地址（localhost / 127.0.0.1）',
+          message: 'Hardcoding local development URLs without an environment variable breaks staging and production deployments.',
+          messageZh: '未通过环境变量而直接写死 localhost / 127.0.0.1 地址，部署到线上后将直接请求失败。',
+          filePath: file.path,
+          line: item.newLine,
+          snippet: snippetOf(content),
+          suggestion: 'Read the service base URL from configuration or environment variables.',
+          suggestionZh: '改由配置文件或环境变量注入服务地址，仅在本地开发配置中使用 localhost。',
+        })
+      }
+    }
+
     if (commentLine || file.category === 'test') continue
 
     // 20. Destructive SQL / Database Migration
@@ -346,7 +394,7 @@ export function runQualityRules(
       })
     }
 
-    // Track potential timer / listener leaks
+    // Track potential timer / listener leaks & unbounded loops
     if (/\bsetInterval\s*\(/.test(content)) {
       addedSetInterval = true
       setIntervalLine ??= item.newLine
@@ -354,6 +402,30 @@ export function runQualityRules(
     if (file.category === 'ui' && /\baddEventListener\s*\(/.test(content)) {
       addedEventListener = true
       eventListenerLine ??= item.newLine
+    }
+    if (INFINITE_LOOP_REGEX.test(content)) {
+      // Inspect only lines inside the loop body (next up to 15 non-deleted lines) for an exit
+      const loopWindow = lines
+        .slice(idx + 1, idx + 16)
+        .filter((l) => l.type !== 'del')
+        .map((l) => l.content)
+        .join('\n')
+      if (!/\b(?:break|return|throw)\b/.test(loopWindow)) {
+        ctx.emit({
+          ruleId: 'resource-leak-or-hotspot',
+          domain: 'reliability',
+          severity: 'high',
+          title: 'Unbounded while(true)/for(;;) loop without visible exit condition',
+          titleZh: '检测到缺少明显退出条件（break/return）的死循环',
+          message: 'An infinite loop without a clear break, return, or max-retry cap can hang workers or exhaust CPU.',
+          messageZh: 'while(true) / for(;;) 循环体内未见明确的 break/return 退出或最大重试上限，可能导致进程卡死。',
+          filePath: file.path,
+          line: item.newLine,
+          snippet: snippetOf(content),
+          suggestion: 'Add an explicit termination condition, timeout, or max-iteration cap.',
+          suggestionZh: '补充明确的终止条件、超时保护或最大重试次数上限。',
+        })
+      }
     }
   }
 

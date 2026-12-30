@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import {
   CheckCircle2,
+  ClipboardCheck,
   FileCode2,
   HelpCircle,
   Languages,
@@ -48,6 +49,7 @@ interface CommandItem {
     | 'check'
     | 'panelLeft'
     | 'panelRight'
+    | 'spec'
     | 'wrap'
     | 'font'
     | 'reset'
@@ -145,6 +147,16 @@ const allItems = computed<CommandItem[]>(() => {
       subtitle: 'Shortcut: ?',
       icon: 'guide',
       run: () => store.openGuide(),
+    },
+    {
+      id: 'act:spec',
+      section: 'actions',
+      title: isZh ? '打开需求与验收核对面板（Spec）' : 'Open Requirement & Spec Check Tab',
+      icon: 'spec',
+      run: () => {
+        store.isRightPanelOpen.value = true
+        store.rightPanelTab.value = 'spec'
+      },
     },
     {
       id: 'act:left-panel',
@@ -343,6 +355,7 @@ function handleKeyup(event: KeyboardEvent) {
               <HelpCircle v-else-if="item.icon === 'guide'" class="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
               <PanelLeft v-else-if="item.icon === 'panelLeft'" class="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
               <PanelRight v-else-if="item.icon === 'panelRight'" class="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
+              <ClipboardCheck v-else-if="item.icon === 'spec'" class="h-4 w-4 shrink-0" style="color: var(--accent-solid)" aria-hidden="true" />
               <WrapText v-else-if="item.icon === 'wrap'" class="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
               <Type v-else-if="item.icon === 'font'" class="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />
               <RotateCcw v-else-if="item.icon === 'reset'" class="h-4 w-4 shrink-0 text-[var(--text-muted)]" aria-hidden="true" />

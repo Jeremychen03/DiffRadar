@@ -54,7 +54,7 @@ const STEPS: TourStep[] = [
     ],
     tipsZh: [
       '+ 绿色行表示「新增代码」，- 红色行表示「删除代码」，M / A / D 分别代表修改 / 新增 / 删除文件。',
-      'DiffRadar 会离线自动运行 24 条安全与 AI 暗坑检测规则，帮新手和资深开发者快速定位问题。',
+      'DiffRadar 会离线自动运行 32 条安全与 AI 暗坑检测规则，帮新手和资深开发者快速定位问题。',
       '点「下一步」30 秒认识页面每个区域的作用；以后随时点顶部「使用向导」或按 ? 键都能重新打开！',
     ],
   },
@@ -122,7 +122,7 @@ const STEPS: TourStep[] = [
     id: 'risk-panel',
     selector: '[data-tour="risk-panel"]',
     placement: 'left',
-    badgeEn: 'Step 5 · 24-Rule Risk Radar',
+    badgeEn: 'Step 5 · 32-Rule Risk Radar',
     badgeZh: '区域 5 · 24 规则静态风险雷达',
     titleEn: 'Filter Risks by Severity & Pick What to Fix',
     titleZh: '按严重级别筛选问题，勾选需要修复的告警',
